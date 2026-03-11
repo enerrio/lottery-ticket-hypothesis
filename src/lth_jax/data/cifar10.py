@@ -2,8 +2,8 @@ import pickle
 from pathlib import Path
 
 import jax
-import jax.random as jr
 import jax.numpy as jnp
+import jax.random as jr
 import numpy as np
 
 

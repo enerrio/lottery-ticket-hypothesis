@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=2.4.3",
     "optax>=0.2.7",
     "plotly>=6.6.0",
+    "pyyaml>=6.0.3",
     "ty>=0.0.21",
 ]
 
@@ -26,7 +27,11 @@ packages = ["src/lth_jax"]
 dev = [
     "ipykernel>=7.2.0",
     "pytest>=9.0.2",
+    "ruff>=0.15.5",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff.lint]
+ignore = ["F722", "E741"]

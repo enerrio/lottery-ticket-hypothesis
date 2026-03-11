@@ -1,6 +1,7 @@
 import jax.numpy as jnp
-from jaxtyping import Array, Float, Int, jaxtyped
 from beartype import beartype
+from jaxtyping import Array, Float, Int, jaxtyped
+
 
 @jaxtyped(typechecker=beartype)
 def accuracy(

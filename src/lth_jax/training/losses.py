@@ -1,8 +1,8 @@
 import equinox as eqx
 import jax
 import optax
-from jaxtyping import Array, Float, Int, Scalar, jaxtyped
 from beartype import beartype
+from jaxtyping import Array, Float, Int, Scalar, jaxtyped
 
 
 @eqx.filter_value_and_grad

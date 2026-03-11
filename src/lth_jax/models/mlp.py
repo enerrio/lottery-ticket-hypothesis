@@ -1,8 +1,8 @@
 import equinox as eqx
 import jax
 import jax.random as jr
-from jaxtyping import Array, Float, PRNGKeyArray, jaxtyped
 from beartype import beartype
+from jaxtyping import Array, Float, PRNGKeyArray, jaxtyped
 
 
 class MLP(eqx.Module):
