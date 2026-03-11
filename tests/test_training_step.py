@@ -1,0 +1,107 @@
+import jax.numpy as jnp
+import jax.random as jr
+
+from lth_jax.models.mlp import MLP
+from lth_jax.training.loops import evaluate, train, train_step
+from lth_jax.training.optim import create_optimizer
+
+
+def _make_fake_data(key, n=256):
+    """Small random dataset for fast tests."""
+    k1, k2 = jr.split(key)
+    x = jr.normal(k1, (n, 784))
+    y = jr.randint(k2, (n,), 0, 10)
+    return x, y
+
+
+def test_train_step_loss_decreases():
+    key = jr.key(0)
+    k1, k2 = jr.split(key)
+    model = MLP(key=k1)
+    optimizer, opt_state = create_optimizer(model)
+    x, y = _make_fake_data(k2, n=64)
+
+    _, _, loss0 = train_step(model, optimizer, opt_state, x, y)
+
+    # Run several steps
+    for _ in range(20):
+        model, opt_state, loss = train_step(model, optimizer, opt_state, x, y)
+
+    assert float(loss) < float(loss0)
+
+
+def test_train_step_updates_model():
+    key = jr.key(42)
+    k1, k2 = jr.split(key)
+    model = MLP(key=k1)
+    optimizer, opt_state = create_optimizer(model)
+    x, y = _make_fake_data(k2, n=32)
+
+    w_before = model.layers[0].weight.copy()
+    model, _, _ = train_step(model, optimizer, opt_state, x, y)
+    w_after = model.layers[0].weight
+
+    assert not jnp.array_equal(w_before, w_after)
+
+
+def test_evaluate_returns_loss_and_accuracy():
+    model = MLP(key=jr.key(0))
+    x, y = _make_fake_data(jr.key(1), n=128)
+    metrics = evaluate(model, x, y)
+
+    assert "loss" in metrics
+    assert "accuracy" in metrics
+    assert metrics["loss"] > 0.0
+    assert 0.0 <= metrics["accuracy"] <= 1.0
+
+
+def test_train_loss_decreases_over_epochs():
+    key = jr.key(0)
+    k1, k2, k3 = jr.split(key, 3)
+    model = MLP(key=k1)
+    optimizer, opt_state = create_optimizer(model)
+
+    train_data = _make_fake_data(k2, n=256)
+    test_data = _make_fake_data(k3, n=64)
+
+    trained_model, history, initial_params = train(
+        model,
+        optimizer,
+        opt_state,
+        train_data,
+        test_data,
+        epochs=3,
+        batch_size=64,
+        key=jr.key(99),
+    )
+
+    assert len(history) == 3
+    assert history[-1]["train_loss"] < history[0]["train_loss"]
+
+
+def test_train_returns_initial_params():
+    key = jr.key(0)
+    k1, k2, k3 = jr.split(key, 3)
+    model = MLP(key=k1)
+    optimizer, opt_state = create_optimizer(model)
+
+    train_data = _make_fake_data(k2, n=128)
+    test_data = _make_fake_data(k3, n=64)
+
+    trained_model, _, initial_params = train(
+        model,
+        optimizer,
+        opt_state,
+        train_data,
+        test_data,
+        epochs=2,
+        batch_size=64,
+        key=jr.key(99),
+    )
+
+    # initial_params should be the original model weights, not the trained ones
+    assert isinstance(initial_params, MLP)
+    assert isinstance(trained_model, MLP)
+    w_init = initial_params.layers[0].weight
+    w_trained = trained_model.layers[0].weight
+    assert not jnp.array_equal(w_init, w_trained)
