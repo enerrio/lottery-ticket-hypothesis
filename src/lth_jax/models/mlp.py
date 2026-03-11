@@ -1,7 +1,8 @@
 import equinox as eqx
 import jax
 import jax.random as jr
-from jaxtyping import Array, Float, PRNGKeyArray
+from jaxtyping import Array, Float, PRNGKeyArray, jaxtyped
+from beartype import beartype
 
 
 class MLP(eqx.Module):
@@ -17,7 +18,8 @@ class MLP(eqx.Module):
             eqx.nn.Linear(100, 10, key=key3),
         ]
 
-    def __call__(self, x: Float[Array, "dim1"]) -> Float[Array, "label"]:
+    @jaxtyped(typechecker=beartype)
+    def __call__(self, x: Float[Array, " dim1"]) -> Float[Array, " label"]:
         for layer in self.layers:
             x = layer(x)
         return x
