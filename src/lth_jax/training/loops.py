@@ -7,6 +7,7 @@ import optax
 from jaxtyping import Array, Float, Int, Scalar
 
 from lth_jax.data.mnist import batches
+from lth_jax.pruning.masks import apply_mask
 from lth_jax.training.losses import loss_fn
 from lth_jax.training.metrics import accuracy
 
@@ -64,10 +65,13 @@ def train(
     epochs: int,
     batch_size: int,
     key: jax.Array,
+    mask: eqx.Module | None = None,
 ) -> tuple[eqx.Module, list[dict[str, Any]], eqx.Module]:
     """Train for N epochs, returning (trained_model, metrics_history, initial_params).
 
     The initial_params (θ_0) are saved before any training for later rewinding.
+    If a mask is provided, it is re-applied after every optimizer step to
+    enforce sparsity.
     """
     initial_params = model
 
@@ -84,6 +88,8 @@ def train(
         for _ in range(steps_per_epoch):
             xb, yb = next(batch_gen)
             model, opt_state, loss = train_step(model, optimizer, opt_state, xb, yb)
+            if mask is not None:
+                model = apply_mask(model, mask)
             epoch_loss += float(loss)
 
         train_loss = epoch_loss / steps_per_epoch
