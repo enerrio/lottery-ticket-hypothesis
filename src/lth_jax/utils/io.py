@@ -1,7 +1,10 @@
 import json
 from pathlib import Path
+from typing import TypeVar
 
 import equinox as eqx
+
+M = TypeVar("M", bound=eqx.Module)
 
 
 def save_checkpoint(path: str | Path, model: eqx.Module) -> None:
@@ -12,7 +15,7 @@ def save_checkpoint(path: str | Path, model: eqx.Module) -> None:
         eqx.tree_serialise_leaves(f, model)
 
 
-def load_checkpoint(path: str | Path, skeleton: eqx.Module) -> eqx.Module:
+def load_checkpoint(path: str | Path, skeleton: M) -> M:
     """Load model parameters from disk into a skeleton model."""
     with open(path, "rb") as f:
         return eqx.tree_deserialise_leaves(f, skeleton)
