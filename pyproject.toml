@@ -33,5 +33,8 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.ruff]
+exclude = ["*.ipynb"]
+
 [tool.ruff.lint]
 ignore = ["F722", "E741"]
