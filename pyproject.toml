@@ -9,6 +9,7 @@ dependencies = [
     "equinox>=0.13.6",
     "jax>=0.9.1",
     "jaxtyping>=0.3.9",
+    "kaleido>=1.2.0",
     "numpy>=2.4.3",
     "optax>=0.2.7",
     "plotly>=6.6.0",
