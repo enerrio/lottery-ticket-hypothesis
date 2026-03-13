@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, TypeVar
 
 import equinox as eqx
 import jax
@@ -10,6 +10,8 @@ from lth_jax.data.mnist import batches
 from lth_jax.pruning.masks import apply_mask
 from lth_jax.training.losses import loss_fn
 from lth_jax.training.metrics import accuracy
+
+M = TypeVar("M", bound=eqx.Module)
 
 
 @eqx.filter_jit
@@ -57,7 +59,7 @@ def evaluate(
 
 
 def train(
-    model: eqx.Module,
+    model: M,
     optimizer: optax.GradientTransformation,
     opt_state: optax.OptState,
     train_data: tuple[jnp.ndarray, jnp.ndarray],
@@ -66,7 +68,7 @@ def train(
     batch_size: int,
     key: jax.Array,
     mask: eqx.Module | None = None,
-) -> tuple[eqx.Module, list[dict[str, Any]], eqx.Module]:
+) -> tuple[M, list[dict[str, Any]], M]:
     """Train for N epochs, returning (trained_model, metrics_history, initial_params).
 
     The initial_params (θ_0) are saved before any training for later rewinding.
