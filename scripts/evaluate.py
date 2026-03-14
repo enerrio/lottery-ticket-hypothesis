@@ -1,24 +1,48 @@
-"""Run one-shot and iterative pruning experiments and save results."""
+"""Run one-shot and iterative pruning experiments and save results.
+
+Supports multiple rewind checkpoints (k values) for learning rate rewinding
+comparisons. For each k, runs the full pruning suite and saves results to
+a separate subdirectory.
+"""
 
 import argparse
 import json
 import time
+from functools import partial
 from pathlib import Path
 
+import equinox as eqx
 import jax
 import jax.random as jr
 import yaml
 
+from lth_jax.data.cifar10 import load_cifar10
 from lth_jax.data.mnist import load_mnist
+from lth_jax.models.convnet import ConvNet
 from lth_jax.models.mlp import MLP
 from lth_jax.pruning.iterative import iterative_prune
 from lth_jax.pruning.one_shot import one_shot_prune, random_reinit_baseline
 from lth_jax.utils.io import load_checkpoint, save_metrics
 
 
+def _model_factory(model_name: str, key: jax.Array) -> eqx.Module:
+    if model_name == "mlp":
+        return MLP(key=key)
+    else:
+        return ConvNet(variant=model_name, key=key)
+
+
+def _load_data(cfg: dict) -> dict:
+    model_name = cfg.get("model", "mlp")
+    if model_name == "mlp":
+        return load_mnist(cfg["data_dir"])
+    else:
+        return load_cifar10(cfg["data_dir"])
+
+
 def run_one_shot(
-    trained_model: MLP,
-    initial_params: MLP,
+    trained_model: eqx.Module,
+    initial_params: eqx.Module,
     train_data: tuple,
     test_data: tuple,
     cfg: dict,
@@ -26,6 +50,10 @@ def run_one_shot(
 ) -> list[dict]:
     """Run one-shot pruning at multiple sparsity levels."""
     results = []
+    model_name = cfg.get("model", "mlp")
+    opt_name = cfg.get("optimizer", "adam")
+    momentum = cfg.get("momentum", 0.9)
+    weight_decay = cfg.get("weight_decay", 0.0)
 
     for frac in cfg["prune_fractions"]:
         print(f"\n{'=' * 60}")
@@ -45,6 +73,9 @@ def run_one_shot(
             batch_size=cfg["batch_size"],
             lr=cfg["lr"],
             key=ticket_key,
+            optimizer_name=opt_name,
+            momentum=momentum,
+            weight_decay=weight_decay,
         )
         elapsed = time.time() - start
         ticket_acc = result["history"][-1]["test_accuracy"]
@@ -53,6 +84,7 @@ def run_one_shot(
         print(f"\nRandom re-init baseline at {frac * 100:.0f}% sparsity:")
         reinit_result = random_reinit_baseline(
             mask=result["mask"],
+            model_factory=partial(_model_factory, model_name),
             model_key=reinit_model_key,
             train_data=train_data,
             test_data=test_data,
@@ -60,14 +92,12 @@ def run_one_shot(
             batch_size=cfg["batch_size"],
             lr=cfg["lr"],
             key=reinit_key,
+            optimizer_name=opt_name,
+            momentum=momentum,
+            weight_decay=weight_decay,
         )
         reinit_acc = reinit_result["history"][-1]["test_accuracy"]
         print(f"Random re-init accuracy: {reinit_acc:.4f}")
-
-        # Save per-fraction results
-        frac_dir = Path(cfg["output_dir"]) / "one_shot" / f"prune_{int(frac * 100)}"
-        save_metrics(frac_dir / "ticket_metrics.json", result["history"])
-        save_metrics(frac_dir / "reinit_metrics.json", reinit_result["history"])
 
         results.append(
             {
@@ -84,7 +114,7 @@ def run_one_shot(
 
 
 def run_iterative(
-    initial_params: MLP,
+    initial_params: eqx.Module,
     train_data: tuple,
     test_data: tuple,
     cfg: dict,
@@ -108,14 +138,42 @@ def run_iterative(
         batch_size=cfg["batch_size"],
         lr=cfg["lr"],
         key=key,
+        optimizer_name=cfg.get("optimizer", "adam"),
+        momentum=cfg.get("momentum", 0.9),
+        weight_decay=cfg.get("weight_decay", 0.0),
     )
 
-    # Save per-round results
-    iter_dir = Path(cfg["output_dir"]) / "iterative"
-    for r in results:
-        save_metrics(iter_dir / f"round_{r['round']}_metrics.json", r["history"])
-
     return results
+
+
+def run_for_rewind_k(
+    k: int,
+    trained_model: eqx.Module,
+    initial_params: eqx.Module,
+    train_data: tuple,
+    test_data: tuple,
+    cfg: dict,
+    key: jax.Array,
+) -> dict:
+    """Run the full pruning suite for a single rewind checkpoint k."""
+    print(f"\n{'#' * 60}")
+    print(f"  REWIND k={k}")
+    print(f"{'#' * 60}")
+
+    key, os_key, it_key = jr.split(key, 3)
+
+    one_shot_results = run_one_shot(
+        trained_model, initial_params, train_data, test_data, cfg, os_key
+    )
+
+    iterative_results = run_iterative(
+        initial_params, train_data, test_data, cfg, it_key
+    )
+
+    return {
+        "one_shot": one_shot_results,
+        "iterative": iterative_results,
+    }
 
 
 def main():
@@ -130,15 +188,15 @@ def main():
     key = jr.key(cfg["seed"])
 
     # Load data
-    data = load_mnist(cfg["data_dir"])
+    data = _load_data(cfg)
     train_data = (data["x_train"], data["y_train"])
     test_data = (data["x_test"], data["y_test"])
 
     # Load baseline
+    model_name = cfg.get("model", "mlp")
     baseline_dir = Path(cfg["baseline_dir"])
-    skeleton = MLP(key=jr.key(0))
+    skeleton = _model_factory(model_name, jr.key(0))
     trained_model = load_checkpoint(baseline_dir / "model_trained.eqx", skeleton)
-    initial_params = load_checkpoint(baseline_dir / "model_init.eqx", skeleton)
 
     # Load baseline accuracy
     with open(baseline_dir / "metrics.json") as f:
@@ -148,47 +206,76 @@ def main():
 
     output_dir = Path(cfg["output_dir"])
 
-    # Run experiments
-    key, os_key, it_key = jr.split(key, 3)
+    # Determine rewind k values
+    rewind_iterations = cfg.get("rewind_iterations", [0])
+    if 0 not in rewind_iterations:
+        rewind_iterations = [0, *rewind_iterations]
 
-    one_shot_results = run_one_shot(
-        trained_model,
-        initial_params,
-        train_data,
-        test_data,
-        cfg,
-        os_key,
-    )
+    # Run experiments for each k
+    all_k_results: dict[int, dict] = {}
 
-    iterative_results = run_iterative(
-        initial_params,
-        train_data,
-        test_data,
-        cfg,
-        it_key,
-    )
+    for k in rewind_iterations:
+        key, k_key = jr.split(key)
 
-    # Save combined summary (strip history for the summary file)
+        # Load the checkpoint for this k value
+        k_path = baseline_dir / f"model_init_k{k}.eqx"
+        if not k_path.exists():
+            # Fall back to model_init.eqx for k=0
+            if k == 0:
+                k_path = baseline_dir / "model_init.eqx"
+            else:
+                print(f"  [skipping k={k}: {k_path} not found]")
+                continue
+
+        initial_params = load_checkpoint(k_path, skeleton)
+        results = run_for_rewind_k(
+            k, trained_model, initial_params, train_data, test_data, cfg, k_key
+        )
+        all_k_results[k] = results
+
+        # Save per-k results
+        k_dir = output_dir / f"rewind_k{k}"
+        for r in results["one_shot"]:
+            frac_dir = k_dir / "one_shot" / f"prune_{int(r['prune_fraction'] * 100)}"
+            save_metrics(frac_dir / "ticket_metrics.json", r["ticket_history"])
+            save_metrics(frac_dir / "reinit_metrics.json", r["reinit_history"])
+        for r in results["iterative"]:
+            save_metrics(
+                k_dir / "iterative" / f"round_{r['round']}_metrics.json",
+                r["history"],
+            )
+
+    # Build combined summary
     summary = {
         "baseline_accuracy": baseline_acc,
-        "one_shot": [
-            {
-                "prune_fraction": r["prune_fraction"],
-                "sparsity": r["sparsity"],
-                "ticket_accuracy": r["ticket_accuracy"],
-                "reinit_accuracy": r["reinit_accuracy"],
-            }
-            for r in one_shot_results
-        ],
-        "iterative": [
-            {
-                "round": r["round"],
-                "sparsity": r["sparsity"],
-                "test_accuracy": r["test_accuracy"],
-            }
-            for r in iterative_results
-        ],
+        "rewind_results": {},
     }
+    for k, results in all_k_results.items():
+        summary["rewind_results"][str(k)] = {
+            "one_shot": [
+                {
+                    "prune_fraction": r["prune_fraction"],
+                    "sparsity": r["sparsity"],
+                    "ticket_accuracy": r["ticket_accuracy"],
+                    "reinit_accuracy": r["reinit_accuracy"],
+                }
+                for r in results["one_shot"]
+            ],
+            "iterative": [
+                {
+                    "round": r["round"],
+                    "sparsity": r["sparsity"],
+                    "test_accuracy": r["test_accuracy"],
+                }
+                for r in results["iterative"]
+            ],
+        }
+
+    # Backwards compat: also include k=0 results at top level
+    if "0" in summary["rewind_results"]:
+        summary["one_shot"] = summary["rewind_results"]["0"]["one_shot"]
+        summary["iterative"] = summary["rewind_results"]["0"]["iterative"]
+
     save_metrics(output_dir / "summary.json", [summary])
 
     # Print summary
@@ -196,19 +283,22 @@ def main():
     print("SUMMARY")
     print(f"{'=' * 60}")
     print(f"Dense baseline: {baseline_acc:.4f}")
-    print("\nOne-shot:")
-    for r in one_shot_results:
-        print(
-            f"  {r['sparsity'] * 100:5.1f}% sparse | "
-            f"ticket {r['ticket_accuracy']:.4f} | "
-            f"reinit {r['reinit_accuracy']:.4f}"
-        )
-    print("\nIterative:")
-    for r in iterative_results:
-        print(
-            f"  Round {r['round']}: {r['sparsity'] * 100:5.1f}% sparse | "
-            f"acc {r['test_accuracy']:.4f}"
-        )
+
+    for k, results in sorted(all_k_results.items()):
+        print(f"\n--- Rewind k={k} ---")
+        print("One-shot:")
+        for r in results["one_shot"]:
+            print(
+                f"  {r['sparsity'] * 100:5.1f}% sparse | "
+                f"ticket {r['ticket_accuracy']:.4f} | "
+                f"reinit {r['reinit_accuracy']:.4f}"
+            )
+        print("Iterative:")
+        for r in results["iterative"]:
+            print(
+                f"  Round {r['round']}: {r['sparsity'] * 100:5.1f}% sparse | "
+                f"acc {r['test_accuracy']:.4f}"
+            )
 
 
 if __name__ == "__main__":
