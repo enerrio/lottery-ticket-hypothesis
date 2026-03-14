@@ -12,5 +12,5 @@ def rewind(
     initial_params: M,
     mask: eqx.Module,
 ) -> M:
-    """Replace model weights with mask * initial_params (θ_0)."""
+    """Replace model weights with mask * checkpoint_params (θ_0 or iteration k)."""
     return apply_mask(initial_params, mask)

@@ -1,10 +1,10 @@
 from typing import Any
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
 
-from lth_jax.models.mlp import MLP
 from lth_jax.pruning.magnitude import magnitude_prune
 from lth_jax.pruning.masks import count_nonzero, create_full_mask
 from lth_jax.pruning.rewind import rewind
@@ -13,7 +13,7 @@ from lth_jax.training.optim import create_optimizer
 
 
 def iterative_prune(
-    initial_params: MLP,
+    initial_params: eqx.Module,
     train_data: tuple[jnp.ndarray, jnp.ndarray],
     test_data: tuple[jnp.ndarray, jnp.ndarray],
     rounds: int,
@@ -22,6 +22,9 @@ def iterative_prune(
     batch_size: int,
     lr: float,
     key: jax.Array,
+    optimizer_name: str = "adam",
+    momentum: float = 0.9,
+    weight_decay: float = 0.0,
 ) -> list[dict[str, Any]]:
     """Iterative magnitude pruning (the LTH loop).
 
@@ -41,7 +44,13 @@ def iterative_prune(
         key, train_key = jr.split(key)
 
         # Train to completion
-        optimizer, opt_state = create_optimizer(model, lr=lr)
+        optimizer, opt_state = create_optimizer(
+            model,
+            lr=lr,
+            optimizer_name=optimizer_name,
+            momentum=momentum,
+            weight_decay=weight_decay,
+        )
         trained_model, history, _ = train(
             model=model,
             optimizer=optimizer,
