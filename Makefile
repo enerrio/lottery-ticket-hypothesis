@@ -24,3 +24,11 @@ check: lint typecheck test
 
 run-mnist:
 	$(PYTHON) scripts/train.py --config configs/mnist_mlp.yaml
+
+run-experiments:
+	$(PYTHON) scripts/evaluate.py --config configs/experiments/evaluate.yaml
+
+run-plots:
+	$(PYTHON) scripts/make_plots.py --results-dir outputs/experiments --output-dir outputs/plots
+
+run-lth: run-mnist run-experiments run-plots
