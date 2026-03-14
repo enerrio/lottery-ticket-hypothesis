@@ -1,0 +1,11 @@
+seed: 42
+epochs: 30
+batch_size: 64
+lr: 0.01
+data_dir: data/raw/cifar-10-batches-py
+output_dir: outputs/cifar10/conv2/baseline
+model: conv2
+optimizer: sgd
+momentum: 0.9
+weight_decay: 0.0
+rewind_iterations: [0, 100, 500, 1000]
