@@ -1,9 +1,9 @@
-from typing import Any
+from typing import Any, Callable
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 
-from lth_jax.models.mlp import MLP
 from lth_jax.pruning.magnitude import magnitude_prune
 from lth_jax.pruning.masks import apply_mask, count_nonzero, create_full_mask
 from lth_jax.pruning.rewind import rewind
@@ -12,8 +12,8 @@ from lth_jax.training.optim import create_optimizer
 
 
 def one_shot_prune(
-    trained_model: MLP,
-    initial_params: MLP,
+    trained_model: eqx.Module,
+    initial_params: eqx.Module,
     prune_fraction: float,
     train_data: tuple[jnp.ndarray, jnp.ndarray],
     test_data: tuple[jnp.ndarray, jnp.ndarray],
@@ -21,6 +21,9 @@ def one_shot_prune(
     batch_size: int,
     lr: float,
     key: jax.Array,
+    optimizer_name: str = "adam",
+    momentum: float = 0.9,
+    weight_decay: float = 0.0,
 ) -> dict[str, Any]:
     """Run one-shot pruning: prune by magnitude, rewind to θ_0, retrain.
 
@@ -40,7 +43,13 @@ def one_shot_prune(
     rewound_model = rewind(trained_model, initial_params, mask)
 
     # 3. Retrain the winning ticket
-    optimizer, opt_state = create_optimizer(rewound_model, lr=lr)
+    optimizer, opt_state = create_optimizer(
+        rewound_model,
+        lr=lr,
+        optimizer_name=optimizer_name,
+        momentum=momentum,
+        weight_decay=weight_decay,
+    )
     trained_ticket, history, _ = train(
         model=rewound_model,
         optimizer=optimizer,
@@ -64,7 +73,8 @@ def one_shot_prune(
 
 
 def random_reinit_baseline(
-    mask: MLP,
+    mask: eqx.Module,
+    model_factory: Callable[[jax.Array], eqx.Module],
     model_key: jax.Array,
     train_data: tuple[jnp.ndarray, jnp.ndarray],
     test_data: tuple[jnp.ndarray, jnp.ndarray],
@@ -72,12 +82,21 @@ def random_reinit_baseline(
     batch_size: int,
     lr: float,
     key: jax.Array,
+    optimizer_name: str = "adam",
+    momentum: float = 0.9,
+    weight_decay: float = 0.0,
 ) -> dict[str, Any]:
     """Control: same mask but with fresh random weights instead of θ_0."""
-    fresh_model = MLP(key=model_key)
+    fresh_model = model_factory(model_key)
     masked_model = apply_mask(fresh_model, mask)
 
-    optimizer, opt_state = create_optimizer(masked_model, lr=lr)
+    optimizer, opt_state = create_optimizer(
+        masked_model,
+        lr=lr,
+        optimizer_name=optimizer_name,
+        momentum=momentum,
+        weight_decay=weight_decay,
+    )
     trained_model, history, _ = train(
         model=masked_model,
         optimizer=optimizer,
