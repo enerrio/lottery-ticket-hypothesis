@@ -1,4 +1,5 @@
 import pickle
+import warnings
 from pathlib import Path
 
 import jax
@@ -9,7 +10,11 @@ import numpy as np
 
 def _load_batch(path: Path) -> tuple[np.ndarray, np.ndarray]:
     with open(path, "rb") as f:
-        batch = pickle.load(f, encoding="bytes")
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore", category=DeprecationWarning, message="dtype"
+            )
+            batch = pickle.load(f, encoding="bytes")
     images = batch[b"data"]  # (10000, 3072) uint8
     labels = np.array(batch[b"labels"], dtype=np.uint8)
     return images, labels
@@ -27,7 +32,7 @@ def load_cifar10(data_dir: str | Path) -> dict[str, jnp.ndarray]:
             data_batch_5
             test_batch
 
-    Returns flat float32 images in [0, 1] (shape (N, 3072)) and int32 labels.
+    Returns spatial float32 images in [0, 1] (shape (N, 3, 32, 32)) and int32 labels.
     """
     data_dir = Path(data_dir)
 
@@ -44,9 +49,9 @@ def load_cifar10(data_dir: str | Path) -> dict[str, jnp.ndarray]:
     x_test, y_test = _load_batch(data_dir / "test_batch")
 
     return {
-        "x_train": jnp.array(x_train, dtype=jnp.float32) / 255.0,
+        "x_train": jnp.array(x_train.reshape(-1, 3, 32, 32), dtype=jnp.float32) / 255.0,
         "y_train": jnp.array(y_train, dtype=jnp.int32),
-        "x_test": jnp.array(x_test, dtype=jnp.float32) / 255.0,
+        "x_test": jnp.array(x_test.reshape(-1, 3, 32, 32), dtype=jnp.float32) / 255.0,
         "y_test": jnp.array(y_test, dtype=jnp.int32),
     }
 
