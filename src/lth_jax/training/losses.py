@@ -9,7 +9,7 @@ from jaxtyping import Array, Float, Int, Scalar, jaxtyped
 @jaxtyped(typechecker=beartype)
 def loss_fn(
     model: eqx.Module,
-    x: Float[Array, "batch dim1"],
+    x: Float[Array, "batch ..."],
     y: Int[Array, " batch"],
 ) -> Scalar:
     """Forward pass + mean softmax cross-entropy loss over a batch."""
