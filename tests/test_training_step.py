@@ -64,7 +64,7 @@ def test_train_loss_decreases_over_epochs():
     train_data = _make_fake_data(k2, n=256)
     test_data = _make_fake_data(k3, n=64)
 
-    trained_model, history, initial_params = train(
+    trained_model, history, checkpoints = train(
         model,
         optimizer,
         opt_state,
@@ -88,7 +88,7 @@ def test_train_returns_initial_params():
     train_data = _make_fake_data(k2, n=128)
     test_data = _make_fake_data(k3, n=64)
 
-    trained_model, _, initial_params = train(
+    trained_model, _, checkpoints = train(
         model,
         optimizer,
         opt_state,
@@ -99,7 +99,9 @@ def test_train_returns_initial_params():
         key=jr.key(99),
     )
 
-    # initial_params should be the original model weights, not the trained ones
+    # θ_0 checkpoint should always be present
+    assert 0 in checkpoints
+    initial_params = checkpoints[0].params
     assert isinstance(initial_params, MLP)
     assert isinstance(trained_model, MLP)
     w_init = initial_params.layers[0].weight

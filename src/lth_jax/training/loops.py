@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Any, TypeVar
 
 import equinox as eqx
@@ -6,7 +7,7 @@ import jax.numpy as jnp
 import optax
 from jaxtyping import Array, Float, Int, Scalar
 
-from lth_jax.data.mnist import batches
+from lth_jax.data import batches
 from lth_jax.pruning.masks import apply_mask
 from lth_jax.training.losses import loss_fn
 from lth_jax.training.metrics import accuracy
@@ -14,12 +15,24 @@ from lth_jax.training.metrics import accuracy
 M = TypeVar("M", bound=eqx.Module)
 
 
+@dataclass
+class Checkpoint:
+    """A snapshot of model params and optimizer state at a given iteration."""
+
+    params: eqx.Module
+    opt_state: optax.OptState | None
+
+    @property
+    def has_opt_state(self) -> bool:
+        return self.opt_state is not None
+
+
 @eqx.filter_jit
 def train_step(
     model: eqx.Module,
     optimizer: optax.GradientTransformation,
     opt_state: optax.OptState,
-    x: Float[Array, "batch dim"],
+    x: Float[Array, "batch ..."],
     y: Int[Array, " batch"],
 ) -> tuple[eqx.Module, optax.OptState, Scalar]:
     """Single training step: forward, loss, grads, update."""
@@ -33,7 +46,7 @@ def train_step(
 
 def evaluate(
     model: eqx.Module,
-    x: Float[Array, "n dim"],
+    x: Float[Array, "n ..."],
     y: Int[Array, " n"],
     batch_size: int = 1024,
 ) -> dict[str, float]:
@@ -58,6 +71,12 @@ def evaluate(
     }
 
 
+@eqx.filter_jit
+def _copy_opt_state(opt_state: optax.OptState) -> optax.OptState:
+    """Deep-copy an opt_state pytree (to snapshot it at iteration k)."""
+    return jax.tree.map(lambda x: x.copy() if eqx.is_array(x) else x, opt_state)
+
+
 def train(
     model: M,
     optimizer: optax.GradientTransformation,
@@ -68,14 +87,27 @@ def train(
     batch_size: int,
     key: jax.Array,
     mask: eqx.Module | None = None,
-) -> tuple[M, list[dict[str, Any]], M]:
-    """Train for N epochs, returning (trained_model, metrics_history, initial_params).
+    rewind_iterations: list[int] | None = None,
+) -> tuple[M, list[dict[str, Any]], dict[int, Checkpoint]]:
+    """Train for N epochs.
 
-    The initial_params (θ_0) are saved before any training for later rewinding.
-    If a mask is provided, it is re-applied after every optimizer step to
-    enforce sparsity.
+    Returns (trained_model, metrics_history, checkpoints).
+
+    checkpoints is a dict mapping iteration number to a Checkpoint containing
+    the model params and (for k > 0) optimizer state at that point:
+      - k=0: θ_0 (initial params before any training), opt_state=None
+      - k>0: params and opt_state snapshotted at iteration k (for LR rewinding)
+
+    If rewind_iterations is None or empty, defaults to [0] (classic θ_0 only).
     """
-    initial_params = model
+    if rewind_iterations is None or len(rewind_iterations) == 0:
+        rewind_iterations = [0]
+    # Ensure 0 is always included (we always want θ_0)
+    if 0 not in rewind_iterations:
+        rewind_iterations = [0, *rewind_iterations]
+
+    pending_k = set(rewind_iterations) - {0}
+    checkpoints: dict[int, Checkpoint] = {0: Checkpoint(params=model, opt_state=None)}
 
     x_train, y_train = train_data
     x_test, y_test = test_data
@@ -84,6 +116,7 @@ def train(
 
     history: list[dict[str, Any]] = []
     batch_gen = batches(x_train, y_train, batch_size, key)
+    global_step = 0
 
     for epoch in range(epochs):
         epoch_loss = 0.0
@@ -93,6 +126,15 @@ def train(
             if mask is not None:
                 model = apply_mask(model, mask)
             epoch_loss += float(loss)
+            global_step += 1
+
+            if global_step in pending_k:
+                checkpoints[global_step] = Checkpoint(
+                    params=model,
+                    opt_state=_copy_opt_state(opt_state),
+                )
+                pending_k.discard(global_step)
+                print(f"  [checkpoint saved at iteration {global_step}]")
 
         train_loss = epoch_loss / steps_per_epoch
         test_metrics = evaluate(model, x_test, y_test)
@@ -111,4 +153,11 @@ def train(
             f"test_acc: {test_metrics['accuracy']:.4f}"
         )
 
-    return model, history, initial_params
+    if pending_k:
+        total_steps = steps_per_epoch * epochs
+        print(
+            f"  [warning: rewind iterations {sorted(pending_k)} exceed "
+            f"total training steps ({total_steps}), skipped]"
+        )
+
+    return model, history, checkpoints
