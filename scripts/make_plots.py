@@ -14,7 +14,10 @@ def load_json(path: Path) -> dict | list:
 
 
 def plot_accuracy_vs_sparsity(summary: dict, output_dir: Path) -> None:
-    """The money plot: accuracy vs sparsity for all methods."""
+    """The money plot: accuracy vs sparsity for all methods.
+
+    Uses k=0 (θ_0 rewinding) results for backwards compatibility.
+    """
     fig = go.Figure()
 
     baseline_acc = summary["baseline_accuracy"]
@@ -28,10 +31,21 @@ def plot_accuracy_vs_sparsity(summary: dict, output_dir: Path) -> None:
         annotation_position="top left",
     )
 
+    # Get k=0 results (top-level or from rewind_results)
+    if "one_shot" in summary:
+        one_shot = summary["one_shot"]
+        iterative = summary["iterative"]
+    elif "rewind_results" in summary and "0" in summary["rewind_results"]:
+        one_shot = summary["rewind_results"]["0"]["one_shot"]
+        iterative = summary["rewind_results"]["0"]["iterative"]
+    else:
+        print("  No k=0 results found, skipping accuracy_vs_sparsity plot")
+        return
+
     # One-shot winning tickets
-    os_sparsities = [r["sparsity"] * 100 for r in summary["one_shot"]]
-    os_ticket_accs = [r["ticket_accuracy"] for r in summary["one_shot"]]
-    os_reinit_accs = [r["reinit_accuracy"] for r in summary["one_shot"]]
+    os_sparsities = [r["sparsity"] * 100 for r in one_shot]
+    os_ticket_accs = [r["ticket_accuracy"] for r in one_shot]
+    os_reinit_accs = [r["reinit_accuracy"] for r in one_shot]
 
     fig.add_trace(
         go.Scatter(
@@ -56,8 +70,8 @@ def plot_accuracy_vs_sparsity(summary: dict, output_dir: Path) -> None:
     )
 
     # Iterative winning tickets
-    it_sparsities = [r["sparsity"] * 100 for r in summary["iterative"]]
-    it_accs = [r["test_accuracy"] for r in summary["iterative"]]
+    it_sparsities = [r["sparsity"] * 100 for r in iterative]
+    it_accs = [r["test_accuracy"] for r in iterative]
 
     fig.add_trace(
         go.Scatter(
@@ -91,8 +105,8 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
         subplot_titles=("Training Loss", "Test Accuracy"),
     )
 
-    # Dense baseline
-    baseline_dir = experiment_dir.parent / "mnist_mlp"
+    # Dense baseline — sibling baseline/ dir
+    baseline_dir = experiment_dir.parent / "baseline"
     if (baseline_dir / "metrics.json").exists():
         baseline_history = load_json(baseline_dir / "metrics.json")
         epochs = [r["epoch"] for r in baseline_history]
@@ -118,8 +132,11 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
             col=1,
         )
 
-    # One-shot tickets
+    # One-shot tickets (from k=0 / rewind_k0 dir)
     os_dir = experiment_dir / "one_shot"
+    if not os_dir.exists():
+        os_dir = experiment_dir / "rewind_k0" / "one_shot"
+
     if os_dir.exists():
         colors = ["blue", "orange", "purple"]
         for i, frac_dir in enumerate(sorted(os_dir.iterdir())):
@@ -154,6 +171,9 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
 
     # Iterative (last round)
     iter_dir = experiment_dir / "iterative"
+    if not iter_dir.exists():
+        iter_dir = experiment_dir / "rewind_k0" / "iterative"
+
     if iter_dir.exists():
         round_files = sorted(iter_dir.glob("round_*_metrics.json"))
         if round_files:
@@ -196,6 +216,138 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
     print(f"Saved training_curves plot to {output_dir}")
 
 
+def plot_rewind_comparison(summary: dict, output_dir: Path) -> None:
+    """Compare iterative pruning accuracy across rewind checkpoints (k values).
+
+    For each k value, plots accuracy vs sparsity from iterative pruning.
+    This is the key plot for evaluating learning rate rewinding.
+    """
+    rewind_results = summary.get("rewind_results", {})
+    if len(rewind_results) < 2:
+        print("  Only one k value found, skipping rewind comparison plot")
+        return
+
+    fig = go.Figure()
+
+    baseline_acc = summary["baseline_accuracy"]
+    fig.add_hline(
+        y=baseline_acc,
+        line_dash="dash",
+        line_color="black",
+        annotation_text=f"Dense baseline ({baseline_acc:.4f})",
+        annotation_position="top left",
+    )
+
+    colors = ["blue", "green", "orange", "red", "purple", "brown"]
+
+    for i, (k_str, results) in enumerate(
+        sorted(rewind_results.items(), key=lambda x: int(x[0]))
+    ):
+        k = int(k_str)
+        iterative = results.get("iterative", [])
+        if not iterative:
+            continue
+
+        sparsities = [r["sparsity"] * 100 for r in iterative]
+        accs = [r["test_accuracy"] for r in iterative]
+        label = "θ₀ (k=0)" if k == 0 else f"k={k}"
+        color = colors[i % len(colors)]
+
+        fig.add_trace(
+            go.Scatter(
+                x=sparsities,
+                y=accs,
+                mode="lines+markers",
+                name=label,
+                marker=dict(size=8),
+                line=dict(color=color),
+            )
+        )
+
+    fig.update_layout(
+        title=dict(
+            text="Learning Rate Rewinding: Iterative Pruning by Rewind Point",
+            x=0.5,
+        ),
+        xaxis_title="Sparsity (%)",
+        yaxis_title="Test Accuracy",
+        legend=dict(x=0.01, y=0.01, bgcolor="rgba(255,255,255,0.8)"),
+        template="plotly_white",
+    )
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    fig.write_html(str(output_dir / "rewind_comparison.html"))
+    print(f"Saved rewind_comparison plot to {output_dir}")
+
+
+def plot_rewind_one_shot_comparison(summary: dict, output_dir: Path) -> None:
+    """Compare one-shot pruning accuracy across rewind checkpoints.
+
+    Shows ticket accuracy vs sparsity for each k, so you can see at which
+    sparsity levels rewinding to a later iteration helps.
+    """
+    rewind_results = summary.get("rewind_results", {})
+    if len(rewind_results) < 2:
+        return
+
+    # Check that one_shot data exists
+    has_one_shot = any(len(r.get("one_shot", [])) > 0 for r in rewind_results.values())
+    if not has_one_shot:
+        return
+
+    fig = go.Figure()
+
+    baseline_acc = summary["baseline_accuracy"]
+    fig.add_hline(
+        y=baseline_acc,
+        line_dash="dash",
+        line_color="black",
+        annotation_text=f"Dense baseline ({baseline_acc:.4f})",
+        annotation_position="top left",
+    )
+
+    colors = ["blue", "green", "orange", "red", "purple", "brown"]
+
+    for i, (k_str, results) in enumerate(
+        sorted(rewind_results.items(), key=lambda x: int(x[0]))
+    ):
+        k = int(k_str)
+        one_shot = results.get("one_shot", [])
+        if not one_shot:
+            continue
+
+        sparsities = [r["sparsity"] * 100 for r in one_shot]
+        accs = [r["ticket_accuracy"] for r in one_shot]
+        label = "θ₀ (k=0)" if k == 0 else f"k={k}"
+        color = colors[i % len(colors)]
+
+        fig.add_trace(
+            go.Scatter(
+                x=sparsities,
+                y=accs,
+                mode="lines+markers",
+                name=label,
+                marker=dict(size=8),
+                line=dict(color=color),
+            )
+        )
+
+    fig.update_layout(
+        title=dict(
+            text="Learning Rate Rewinding: One-Shot Pruning by Rewind Point",
+            x=0.5,
+        ),
+        xaxis_title="Sparsity (%)",
+        yaxis_title="Test Accuracy",
+        legend=dict(x=0.01, y=0.01, bgcolor="rgba(255,255,255,0.8)"),
+        template="plotly_white",
+    )
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    fig.write_html(str(output_dir / "rewind_one_shot_comparison.html"))
+    print(f"Saved rewind_one_shot_comparison plot to {output_dir}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -226,6 +378,8 @@ def main():
 
     plot_accuracy_vs_sparsity(summary, output_dir)
     plot_training_curves(summary, results_dir, output_dir)
+    plot_rewind_comparison(summary, output_dir)
+    plot_rewind_one_shot_comparison(summary, output_dir)
     print("Done!")
 
 
