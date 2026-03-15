@@ -70,24 +70,39 @@ def batches(
 ):
     """Yield (image_batch, label_batch) forever, reshuffling each epoch.
 
-    Uses numpy for shuffling to avoid allocating full JAX copies of the
-    dataset each epoch. Only the per-batch slices are converted to JAX arrays.
+    Backend-aware: on CPU, shuffles in numpy and converts per-batch to avoid
+    large JAX allocations. On GPU, keeps data on-device and shuffles via
+    index gather to avoid per-batch CPU→GPU transfers.
     """
     n = images.shape[0]
-    images_np = np.asarray(images)
-    labels_np = np.asarray(labels)
-    # Seed a numpy RNG from the JAX key for reproducible shuffling
+    use_gpu = jax.default_backend() != "cpu"
     seed = int(jr.randint(key, (), 0, 2**31 - 1))
     rng = np.random.default_rng(seed)
-    while True:
-        perm = rng.permutation(n)
-        images_shuffled = images_np[perm]
-        labels_shuffled = labels_np[perm]
-        for start in range(0, n, batch_size):
-            end = start + batch_size
-            if end > n:
-                break  # drop incomplete last batch
-            yield (
-                jnp.array(images_shuffled[start:end]),
-                jnp.array(labels_shuffled[start:end]),
-            )
+
+    if use_gpu:
+        images = jnp.asarray(images)
+        labels = jnp.asarray(labels)
+        while True:
+            perm = jnp.array(rng.permutation(n))
+            images_shuffled = images[perm]
+            labels_shuffled = labels[perm]
+            for start in range(0, n, batch_size):
+                end = start + batch_size
+                if end > n:
+                    break  # drop incomplete last batch
+                yield images_shuffled[start:end], labels_shuffled[start:end]
+    else:
+        images_np = np.asarray(images)
+        labels_np = np.asarray(labels)
+        while True:
+            perm = rng.permutation(n)
+            images_shuffled = images_np[perm]
+            labels_shuffled = labels_np[perm]
+            for start in range(0, n, batch_size):
+                end = start + batch_size
+                if end > n:
+                    break  # drop incomplete last batch
+                yield (
+                    jnp.array(images_shuffled[start:end]),
+                    jnp.array(labels_shuffled[start:end]),
+                )
