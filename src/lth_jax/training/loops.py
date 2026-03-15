@@ -28,13 +28,14 @@ class Checkpoint:
 
 
 @eqx.filter_jit
-@eqx.debug.assert_max_traces(max_traces=4)
+@eqx.debug.assert_max_traces(max_traces=2)
 def train_step(
     model: eqx.Module,
     optimizer: optax.GradientTransformation,
     opt_state: optax.OptState,
     x: Float[Array, "batch ..."],
     y: Int[Array, " batch"],
+    mask: eqx.Module | None = None,
 ) -> tuple[eqx.Module, optax.OptState, Scalar, Scalar]:
     """Single training step: forward, loss, grads, update."""
     loss, grads = loss_fn(model, x, y)
@@ -43,7 +44,21 @@ def train_step(
         grads, opt_state, eqx.filter(model, eqx.is_array)
     )
     model = eqx.apply_updates(model, updates)
+    if mask is not None:
+        model = apply_mask(model, mask)
     return model, opt_state, loss, grad_norm
+
+
+@eqx.filter_jit
+def _eval_batch(
+    model: eqx.Module,
+    x: Float[Array, "batch ..."],
+    y: Int[Array, " batch"],
+) -> tuple[Scalar, Scalar]:
+    """Compute loss and accuracy for a single batch (JIT-compiled)."""
+    logits = jax.vmap(model)(x)
+    batch_loss = optax.softmax_cross_entropy_with_integer_labels(logits, y)
+    return jnp.mean(batch_loss), accuracy(logits, y)
 
 
 def evaluate(
@@ -55,22 +70,21 @@ def evaluate(
     """Compute loss and accuracy over a full dataset."""
     model = eqx.nn.inference_mode(model)
     n = x.shape[0]
-    total_loss = 0.0
-    total_acc = 0.0
+    total_loss = jnp.float32(0.0)
+    total_acc = jnp.float32(0.0)
     num_batches = 0
 
     for start in range(0, n, batch_size):
         end = min(start + batch_size, n)
         xb, yb = x[start:end], y[start:end]
-        logits = jax.vmap(model)(xb)
-        batch_loss = optax.softmax_cross_entropy_with_integer_labels(logits, yb)
-        total_loss += float(jnp.mean(batch_loss))
-        total_acc += float(accuracy(logits, yb))
+        batch_loss, batch_acc = _eval_batch(model, xb, yb)
+        total_loss = total_loss + batch_loss
+        total_acc = total_acc + batch_acc
         num_batches += 1
 
     return {
-        "loss": total_loss / num_batches,
-        "accuracy": total_acc / num_batches,
+        "loss": float(total_loss) / num_batches,
+        "accuracy": float(total_acc) / num_batches,
     }
 
 
@@ -122,17 +136,15 @@ def train(
     global_step = 0
 
     for epoch in range(epochs):
-        epoch_loss = 0.0
-        epoch_grad_norm = 0.0
+        epoch_loss = jnp.float32(0.0)
+        epoch_grad_norm = jnp.float32(0.0)
         for _ in range(steps_per_epoch):
             xb, yb = next(batch_gen)
             model, opt_state, loss, grad_norm = train_step(
-                model, optimizer, opt_state, xb, yb
+                model, optimizer, opt_state, xb, yb, mask
             )
-            if mask is not None:
-                model = apply_mask(model, mask)
-            epoch_loss += float(loss)
-            epoch_grad_norm += float(grad_norm)
+            epoch_loss = epoch_loss + loss
+            epoch_grad_norm = epoch_grad_norm + grad_norm
             global_step += 1
 
             if global_step in pending_k:
@@ -143,8 +155,8 @@ def train(
                 pending_k.discard(global_step)
                 print(f"  [checkpoint saved at iteration {global_step}]")
 
-        train_loss = epoch_loss / steps_per_epoch
-        avg_grad_norm = epoch_grad_norm / steps_per_epoch
+        train_loss = float(epoch_loss) / steps_per_epoch
+        avg_grad_norm = float(epoch_grad_norm) / steps_per_epoch
         test_metrics = evaluate(model, x_test, y_test)
 
         record = {
