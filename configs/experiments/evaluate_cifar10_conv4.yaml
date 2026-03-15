@@ -25,3 +25,8 @@ rewind_iterations: [0, 100, 500]
 full_history_rewind_iterations: [0]
 random_reinit_rewind_iterations: [0]
 sparse_eval_every_epochs: 30
+
+# Data efficiency
+# Retrain dense + winning tickets on subsets of training data
+data_fractions: [0.5, 0.25, 0.1]
+data_efficiency_sparsities: [0.5, 0.85]
