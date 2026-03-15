@@ -4,15 +4,15 @@ import optax
 from lth_jax.config import Config
 
 
-def create_optimizer(
-    model: eqx.Module,
-    lr: float = 1.2e-3,
+def build_optimizer(
     optimizer_name: str = "adam",
+    lr: float = 1.2e-3,
     momentum: float = 0.9,
     weight_decay: float = 0.0,
-) -> tuple[optax.GradientTransformation, optax.OptState]:
-    """Create an optimizer and initialize its state from model params.
+) -> optax.GradientTransformation:
+    """Build an optimizer transform (without initializing state).
 
+    Reuse the returned object across training runs to avoid JIT retracing.
     Supports "adam" and "sgd" (SGD with momentum).
     """
     if optimizer_name == "adam":
@@ -28,8 +28,32 @@ def create_optimizer(
         transforms.append(optax.add_decayed_weights(weight_decay))
     transforms.append(optax.scale_by_learning_rate(lr))
 
-    optimizer = optax.chain(*transforms)
-    opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
+    return optax.chain(*transforms)
+
+
+def init_opt_state(
+    optimizer: optax.GradientTransformation,
+    model: eqx.Module,
+) -> optax.OptState:
+    """Initialize optimizer state from model params."""
+    return optimizer.init(eqx.filter(model, eqx.is_array))
+
+
+def create_optimizer(
+    model: eqx.Module,
+    lr: float = 1.2e-3,
+    optimizer_name: str = "adam",
+    momentum: float = 0.9,
+    weight_decay: float = 0.0,
+) -> tuple[optax.GradientTransformation, optax.OptState]:
+    """Create an optimizer and initialize its state from model params.
+
+    Convenience wrapper around build_optimizer + init_opt_state.
+    Note: each call creates a new optimizer object, which causes JIT retracing.
+    For multi-run pipelines, prefer build_optimizer once + init_opt_state per run.
+    """
+    optimizer = build_optimizer(optimizer_name, lr, momentum, weight_decay)
+    opt_state = init_opt_state(optimizer, model)
     return optimizer, opt_state
 
 

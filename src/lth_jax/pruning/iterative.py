@@ -4,12 +4,13 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
+import optax
 
 from lth_jax.pruning.magnitude import magnitude_prune
 from lth_jax.pruning.masks import count_nonzero, create_full_mask
 from lth_jax.pruning.rewind import rewind
 from lth_jax.training.loops import train
-from lth_jax.training.optim import create_optimizer
+from lth_jax.training.optim import init_opt_state
 
 
 def iterative_prune(
@@ -20,11 +21,8 @@ def iterative_prune(
     prune_fraction: float,
     epochs: int,
     batch_size: int,
-    lr: float,
+    optimizer: optax.GradientTransformation,
     key: jax.Array,
-    optimizer_name: str = "adam",
-    momentum: float = 0.9,
-    weight_decay: float = 0.0,
 ) -> list[dict[str, Any]]:
     """Iterative magnitude pruning (the LTH loop).
 
@@ -44,13 +42,7 @@ def iterative_prune(
         key, train_key = jr.split(key)
 
         # Train to completion
-        optimizer, opt_state = create_optimizer(
-            model,
-            lr=lr,
-            optimizer_name=optimizer_name,
-            momentum=momentum,
-            weight_decay=weight_decay,
-        )
+        opt_state = init_opt_state(optimizer, model)
         trained_model, history, _ = train(
             model=model,
             optimizer=optimizer,

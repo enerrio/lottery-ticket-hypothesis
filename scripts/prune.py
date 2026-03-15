@@ -11,6 +11,7 @@ from lth_jax.data.mnist import load_mnist
 from lth_jax.models.convnet import ConvNet
 from lth_jax.models.mlp import MLP
 from lth_jax.pruning.one_shot import one_shot_prune, random_reinit_baseline
+from lth_jax.training.optim import build_optimizer
 from lth_jax.utils.io import load_checkpoint, save_checkpoint, save_metrics
 
 
@@ -32,9 +33,6 @@ def main():
 
     key = jr.key(cfg["seed"])
     model_name = cfg.get("model", "mlp")
-    opt_name = cfg.get("optimizer", "adam")
-    momentum = cfg.get("momentum", 0.9)
-    weight_decay = cfg.get("weight_decay", 0.0)
 
     # Load data
     if model_name == "mlp":
@@ -49,6 +47,14 @@ def main():
     skeleton = _model_factory(model_name, jr.key(0))
     trained_model = load_checkpoint(baseline_dir / "model_trained.eqx", skeleton)
     initial_params = load_checkpoint(baseline_dir / "model_init.eqx", skeleton)
+
+    # Build optimizer once to avoid JIT retracing
+    optimizer = build_optimizer(
+        optimizer_name=cfg.get("optimizer", "adam"),
+        lr=cfg["lr"],
+        momentum=cfg.get("momentum", 0.9),
+        weight_decay=cfg.get("weight_decay", 0.0),
+    )
 
     output_dir = Path(cfg["output_dir"])
     all_results = []
@@ -69,11 +75,8 @@ def main():
             test_data=test_data,
             epochs=cfg["epochs"],
             batch_size=cfg["batch_size"],
-            lr=cfg["lr"],
+            optimizer=optimizer,
             key=ticket_key,
-            optimizer_name=opt_name,
-            momentum=momentum,
-            weight_decay=weight_decay,
         )
         elapsed = time.time() - start
 
@@ -90,11 +93,8 @@ def main():
             test_data=test_data,
             epochs=cfg["epochs"],
             batch_size=cfg["batch_size"],
-            lr=cfg["lr"],
+            optimizer=optimizer,
             key=reinit_key,
-            optimizer_name=opt_name,
-            momentum=momentum,
-            weight_decay=weight_decay,
         )
         reinit_acc = reinit_result["history"][-1]["test_accuracy"]
         print(f"Random re-init accuracy: {reinit_acc:.4f}")

@@ -3,12 +3,13 @@ from typing import Any, Callable
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import optax
 
 from lth_jax.pruning.magnitude import magnitude_prune
 from lth_jax.pruning.masks import apply_mask, count_nonzero, create_full_mask
 from lth_jax.pruning.rewind import rewind
 from lth_jax.training.loops import train
-from lth_jax.training.optim import create_optimizer
+from lth_jax.training.optim import init_opt_state
 
 
 def one_shot_prune(
@@ -19,11 +20,8 @@ def one_shot_prune(
     test_data: tuple[jnp.ndarray, jnp.ndarray],
     epochs: int,
     batch_size: int,
-    lr: float,
+    optimizer: optax.GradientTransformation,
     key: jax.Array,
-    optimizer_name: str = "adam",
-    momentum: float = 0.9,
-    weight_decay: float = 0.0,
 ) -> dict[str, Any]:
     """Run one-shot pruning: prune by magnitude, rewind to θ_0, retrain.
 
@@ -43,13 +41,7 @@ def one_shot_prune(
     rewound_model = rewind(trained_model, initial_params, mask)
 
     # 3. Retrain the winning ticket
-    optimizer, opt_state = create_optimizer(
-        rewound_model,
-        lr=lr,
-        optimizer_name=optimizer_name,
-        momentum=momentum,
-        weight_decay=weight_decay,
-    )
+    opt_state = init_opt_state(optimizer, rewound_model)
     trained_ticket, history, _ = train(
         model=rewound_model,
         optimizer=optimizer,
@@ -80,23 +72,14 @@ def random_reinit_baseline(
     test_data: tuple[jnp.ndarray, jnp.ndarray],
     epochs: int,
     batch_size: int,
-    lr: float,
+    optimizer: optax.GradientTransformation,
     key: jax.Array,
-    optimizer_name: str = "adam",
-    momentum: float = 0.9,
-    weight_decay: float = 0.0,
 ) -> dict[str, Any]:
     """Control: same mask but with fresh random weights instead of θ_0."""
     fresh_model = model_factory(model_key)
     masked_model = apply_mask(fresh_model, mask)
 
-    optimizer, opt_state = create_optimizer(
-        masked_model,
-        lr=lr,
-        optimizer_name=optimizer_name,
-        momentum=momentum,
-        weight_decay=weight_decay,
-    )
+    opt_state = init_opt_state(optimizer, masked_model)
     trained_model, history, _ = train(
         model=masked_model,
         optimizer=optimizer,
