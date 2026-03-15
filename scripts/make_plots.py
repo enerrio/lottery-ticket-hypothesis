@@ -45,7 +45,11 @@ def plot_accuracy_vs_sparsity(summary: dict, output_dir: Path) -> None:
     # One-shot winning tickets
     os_sparsities = [r["sparsity"] * 100 for r in one_shot]
     os_ticket_accs = [r["ticket_accuracy"] for r in one_shot]
-    os_reinit_accs = [r["reinit_accuracy"] for r in one_shot]
+    reinit_points = [
+        (r["sparsity"] * 100, r["reinit_accuracy"])
+        for r in one_shot
+        if r["reinit_accuracy"] is not None
+    ]
 
     fig.add_trace(
         go.Scatter(
@@ -58,16 +62,17 @@ def plot_accuracy_vs_sparsity(summary: dict, output_dir: Path) -> None:
         )
     )
 
-    fig.add_trace(
-        go.Scatter(
-            x=os_sparsities,
-            y=os_reinit_accs,
-            mode="lines+markers",
-            name="One-shot (random re-init)",
-            marker=dict(size=10, symbol="x"),
-            line=dict(color="red", dash="dot"),
+    if reinit_points:
+        fig.add_trace(
+            go.Scatter(
+                x=[x for x, _ in reinit_points],
+                y=[y for _, y in reinit_points],
+                mode="lines+markers",
+                name="One-shot (random re-init)",
+                marker=dict(size=10, symbol="x"),
+                line=dict(color="red", dash="dot"),
+            )
         )
-    )
 
     # Iterative winning tickets
     it_sparsities = [r["sparsity"] * 100 for r in iterative]

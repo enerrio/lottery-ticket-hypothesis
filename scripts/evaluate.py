@@ -50,6 +50,8 @@ def run_one_shot(
     cfg: dict,
     optimizer: optax.GradientTransformation,
     key: jax.Array,
+    eval_every_epochs: int = 1,
+    include_random_reinit: bool = True,
 ) -> list[dict]:
     """Run one-shot pruning at multiple sparsity levels."""
     results = []
@@ -73,25 +75,32 @@ def run_one_shot(
             batch_size=cfg["batch_size"],
             optimizer=optimizer,
             key=ticket_key,
+            eval_every_epochs=eval_every_epochs,
         )
         elapsed = time.time() - start
         ticket_acc = result["history"][-1]["test_accuracy"]
         print(f"Winning ticket accuracy: {ticket_acc:.4f} ({elapsed:.1f}s)")
 
-        print(f"\nRandom re-init baseline at {frac * 100:.0f}% sparsity:")
-        reinit_result = random_reinit_baseline(
-            mask=result["mask"],
-            model_factory=partial(_model_factory, model_name),
-            model_key=reinit_model_key,
-            train_data=train_data,
-            test_data=test_data,
-            epochs=cfg["epochs"],
-            batch_size=cfg["batch_size"],
-            optimizer=optimizer,
-            key=reinit_key,
-        )
-        reinit_acc = reinit_result["history"][-1]["test_accuracy"]
-        print(f"Random re-init accuracy: {reinit_acc:.4f}")
+        reinit_result = None
+        reinit_acc = None
+        if include_random_reinit:
+            print(f"\nRandom re-init baseline at {frac * 100:.0f}% sparsity:")
+            reinit_result = random_reinit_baseline(
+                mask=result["mask"],
+                model_factory=partial(_model_factory, model_name),
+                model_key=reinit_model_key,
+                train_data=train_data,
+                test_data=test_data,
+                epochs=cfg["epochs"],
+                batch_size=cfg["batch_size"],
+                optimizer=optimizer,
+                key=reinit_key,
+                eval_every_epochs=eval_every_epochs,
+            )
+            reinit_acc = reinit_result["history"][-1]["test_accuracy"]
+            print(f"Random re-init accuracy: {reinit_acc:.4f}")
+        else:
+            print(f"\nSkipping random re-init baseline at {frac * 100:.0f}% sparsity")
 
         results.append(
             {
@@ -100,7 +109,7 @@ def run_one_shot(
                 "ticket_accuracy": ticket_acc,
                 "reinit_accuracy": reinit_acc,
                 "ticket_history": result["history"],
-                "reinit_history": reinit_result["history"],
+                "reinit_history": reinit_result["history"] if reinit_result else None,
             }
         )
 
@@ -114,6 +123,7 @@ def run_iterative(
     cfg: dict,
     optimizer: optax.GradientTransformation,
     key: jax.Array,
+    eval_every_epochs: int = 1,
 ) -> list[dict]:
     """Run iterative pruning."""
     print(f"\n{'=' * 60}")
@@ -133,6 +143,7 @@ def run_iterative(
         batch_size=cfg["batch_size"],
         optimizer=optimizer,
         key=key,
+        eval_every_epochs=eval_every_epochs,
     )
 
     return results
@@ -147,6 +158,8 @@ def run_for_rewind_k(
     cfg: dict,
     optimizer: optax.GradientTransformation,
     key: jax.Array,
+    eval_every_epochs: int = 1,
+    include_random_reinit: bool = True,
 ) -> dict:
     """Run the full pruning suite for a single rewind checkpoint k."""
     print(f"\n{'#' * 60}")
@@ -156,11 +169,25 @@ def run_for_rewind_k(
     key, os_key, it_key = jr.split(key, 3)
 
     one_shot_results = run_one_shot(
-        trained_model, initial_params, train_data, test_data, cfg, optimizer, os_key
+        trained_model,
+        initial_params,
+        train_data,
+        test_data,
+        cfg,
+        optimizer,
+        os_key,
+        eval_every_epochs=eval_every_epochs,
+        include_random_reinit=include_random_reinit,
     )
 
     iterative_results = run_iterative(
-        initial_params, train_data, test_data, cfg, optimizer, it_key
+        initial_params,
+        train_data,
+        test_data,
+        cfg,
+        optimizer,
+        it_key,
+        eval_every_epochs=eval_every_epochs,
     )
 
     return {
@@ -214,6 +241,9 @@ def main():
 
     # Run experiments for each k
     all_k_results: dict[int, dict] = {}
+    full_history_k = set(cfg.get("full_history_rewind_iterations", rewind_iterations))
+    random_reinit_k = set(cfg.get("random_reinit_rewind_iterations", [0]))
+    sparse_eval_every_epochs = cfg.get("sparse_eval_every_epochs", cfg["epochs"])
 
     for k in rewind_iterations:
         key, k_key = jr.split(key)
@@ -229,6 +259,7 @@ def main():
                 continue
 
         initial_params = load_checkpoint(k_path, skeleton)
+        keep_full_history = k in full_history_k
         results = run_for_rewind_k(
             k,
             trained_model,
@@ -238,20 +269,27 @@ def main():
             cfg,
             optimizer,
             k_key,
+            eval_every_epochs=1 if keep_full_history else sparse_eval_every_epochs,
+            include_random_reinit=k in random_reinit_k,
         )
         all_k_results[k] = results
 
         # Save per-k results
         k_dir = output_dir / f"rewind_k{k}"
         for r in results["one_shot"]:
-            frac_dir = k_dir / "one_shot" / f"prune_{int(r['prune_fraction'] * 100)}"
-            save_metrics(frac_dir / "ticket_metrics.json", r["ticket_history"])
-            save_metrics(frac_dir / "reinit_metrics.json", r["reinit_history"])
-        for r in results["iterative"]:
-            save_metrics(
-                k_dir / "iterative" / f"round_{r['round']}_metrics.json",
-                r["history"],
-            )
+            if keep_full_history:
+                frac_dir = (
+                    k_dir / "one_shot" / f"prune_{int(r['prune_fraction'] * 100)}"
+                )
+                save_metrics(frac_dir / "ticket_metrics.json", r["ticket_history"])
+                if r["reinit_history"] is not None:
+                    save_metrics(frac_dir / "reinit_metrics.json", r["reinit_history"])
+        if keep_full_history:
+            for r in results["iterative"]:
+                save_metrics(
+                    k_dir / "iterative" / f"round_{r['round']}_metrics.json",
+                    r["history"],
+                )
 
     # Build combined summary
     summary = {
