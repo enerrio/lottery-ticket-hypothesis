@@ -98,11 +98,11 @@ def plot_accuracy_vs_sparsity(summary: dict, output_dir: Path) -> None:
 
 
 def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) -> None:
-    """Training curves (loss and accuracy) for dense vs winning tickets."""
+    """Training curves (loss, accuracy, grad norm) for dense vs winning tickets."""
     fig = make_subplots(
-        rows=2,
+        rows=3,
         cols=1,
-        subplot_titles=("Training Loss", "Test Accuracy"),
+        subplot_titles=("Training Loss", "Test Accuracy", "Gradient Norm"),
     )
 
     # Dense baseline — sibling baseline/ dir
@@ -133,6 +133,19 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
             row=2,
             col=1,
         )
+        if "grad_norm" in baseline_history[0]:
+            fig.add_trace(
+                go.Scatter(
+                    x=epochs,
+                    y=[r["grad_norm"] for r in baseline_history],
+                    name="Dense",
+                    legendgroup="Dense",
+                    line=dict(color="black", dash="dash"),
+                    showlegend=False,
+                ),
+                row=3,
+                col=1,
+            )
 
     # One-shot tickets (from k=0 / rewind_k0 dir)
     os_dir = experiment_dir / "one_shot"
@@ -173,6 +186,19 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
                 row=2,
                 col=1,
             )
+            if "grad_norm" in history[0]:
+                fig.add_trace(
+                    go.Scatter(
+                        x=epochs,
+                        y=[r["grad_norm"] for r in history],
+                        name=trace_name,
+                        legendgroup=trace_name,
+                        line=dict(color=color),
+                        showlegend=False,
+                    ),
+                    row=3,
+                    col=1,
+                )
 
     # Iterative (last round)
     iter_dir = experiment_dir / "iterative"
@@ -209,6 +235,19 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
                 row=2,
                 col=1,
             )
+            if "grad_norm" in last_round[0]:
+                fig.add_trace(
+                    go.Scatter(
+                        x=epochs,
+                        y=[r["grad_norm"] for r in last_round],
+                        name=trace_name,
+                        legendgroup=trace_name,
+                        line=dict(color="green"),
+                        showlegend=False,
+                    ),
+                    row=3,
+                    col=1,
+                )
 
     fig.update_layout(
         title=dict(text="Training Curves: Dense vs Winning Tickets", x=0.5),
@@ -216,8 +255,10 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
     )
     fig.update_xaxes(title_text="Epoch", row=1, col=1)
     fig.update_xaxes(title_text="Epoch", row=2, col=1)
+    fig.update_xaxes(title_text="Epoch", row=3, col=1)
     fig.update_yaxes(title_text="Loss", type="log", row=1, col=1)
     fig.update_yaxes(title_text="Accuracy", row=2, col=1)
+    fig.update_yaxes(title_text="Grad Norm", type="log", row=3, col=1)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     fig.write_html(str(output_dir / "training_curves.html"))
