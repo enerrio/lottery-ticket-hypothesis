@@ -6,6 +6,7 @@ import jax.numpy as jnp
 import jax.random as jr
 import optax
 
+from lth_jax.analysis.mask_similarity import mask_similarity
 from lth_jax.pruning.magnitude import magnitude_prune
 from lth_jax.pruning.masks import count_nonzero, create_full_mask
 from lth_jax.pruning.rewind import rewind
@@ -35,7 +36,8 @@ def iterative_prune(
 
     Returns a list of per-round result dicts.
     """
-    mask = create_full_mask(initial_params)
+    prev_mask = create_full_mask(initial_params)
+    mask = prev_mask
     model = initial_params
     results: list[dict[str, Any]] = []
 
@@ -58,8 +60,12 @@ def iterative_prune(
         )
 
         # Prune by magnitude on trained weights
+        prev_mask = mask
         mask = magnitude_prune(trained_model, mask, prune_fraction)
         active, total, sparsity = count_nonzero(mask)
+
+        # Compute mask similarity vs previous round
+        similarity = mask_similarity(prev_mask, mask)
 
         # Rewind to θ_0 with updated mask
         model = rewind(trained_model, initial_params, mask)
@@ -68,7 +74,8 @@ def iterative_prune(
         print(
             f"Round {round_idx + 1}/{rounds} | "
             f"{active:,}/{total:,} params ({sparsity * 100:.1f}% sparse) | "
-            f"test_acc: {test_acc:.4f}"
+            f"test_acc: {test_acc:.4f} | "
+            f"mask_sim: {similarity['overall']:.4f}"
         )
 
         results.append(
@@ -79,6 +86,7 @@ def iterative_prune(
                 "sparsity": sparsity,
                 "test_accuracy": test_acc,
                 "history": history,
+                "mask_similarity": similarity,
             }
         )
 

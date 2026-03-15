@@ -402,6 +402,167 @@ def plot_rewind_one_shot_comparison(summary: dict, output_dir: Path) -> None:
     print(f"Saved rewind_one_shot_comparison plot to {output_dir}")
 
 
+def plot_data_efficiency(summary: dict, output_dir: Path) -> None:
+    """Test accuracy vs training data fraction for dense and winning tickets.
+
+    Shows whether winning tickets generalize better from less data.
+    """
+    data_eff = summary.get("data_efficiency")
+    if not data_eff:
+        print("  No data efficiency results found, skipping plot")
+        return
+
+    fig = go.Figure()
+
+    # Dense baseline on full data (horizontal reference)
+    baseline_acc = summary["baseline_accuracy"]
+    fig.add_hline(
+        y=baseline_acc,
+        line_dash="dash",
+        line_color="black",
+        annotation_text=f"Dense baseline, full data ({baseline_acc:.4f})",
+        annotation_position="top left",
+    )
+
+    fractions = [r["data_fraction"] for r in data_eff]
+    fractions_pct = [f * 100 for f in fractions]
+
+    # Dense on subsampled data
+    dense_accs = [r["dense_accuracy"] for r in data_eff]
+    fig.add_trace(
+        go.Scatter(
+            x=fractions_pct,
+            y=dense_accs,
+            mode="lines+markers",
+            name="Dense",
+            marker=dict(size=10),
+            line=dict(color="black"),
+        )
+    )
+
+    # Winning tickets
+    n_tickets = len(data_eff[0]["tickets"])
+    colors = ["blue", "green", "orange", "red", "purple"]
+    for i in range(n_tickets):
+        accs = [r["tickets"][i]["test_accuracy"] for r in data_eff]
+        sparsity = data_eff[0]["tickets"][i]["actual_sparsity"]
+        fig.add_trace(
+            go.Scatter(
+                x=fractions_pct,
+                y=accs,
+                mode="lines+markers",
+                name=f"Ticket ({sparsity * 100:.0f}% sparse)",
+                marker=dict(size=10),
+                line=dict(color=colors[i % len(colors)]),
+            )
+        )
+
+    fig.update_layout(
+        title=dict(text="Data Efficiency: Accuracy vs Training Data Fraction", x=0.5),
+        xaxis_title="Training Data (%)",
+        yaxis_title="Test Accuracy",
+        legend=dict(x=0.01, y=0.01, bgcolor="rgba(255,255,255,0.8)"),
+        template="plotly_white",
+    )
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    fig.write_html(str(output_dir / "data_efficiency.html"))
+    print(f"Saved data_efficiency plot to {output_dir}")
+
+
+def plot_mask_similarity(summary: dict, output_dir: Path) -> None:
+    """Mask similarity (Jaccard) across iterative pruning rounds.
+
+    Shows overall similarity and per-layer breakdown to detect early-bird
+    tickets — rounds where the mask structure stabilizes.
+    Uses k=0 iterative results.
+    """
+    if "one_shot" in summary:
+        iterative = summary.get("iterative", [])
+    elif "rewind_results" in summary and "0" in summary["rewind_results"]:
+        iterative = summary["rewind_results"]["0"].get("iterative", [])
+    else:
+        print("  No k=0 iterative results found, skipping mask_similarity plot")
+        return
+
+    # Check that mask_similarity data exists
+    if not iterative or iterative[0].get("mask_similarity") is None:
+        print("  No mask similarity data found, skipping plot")
+        return
+
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        subplot_titles=("Overall Mask Similarity", "Per-Layer Mask Similarity"),
+        vertical_spacing=0.15,
+    )
+
+    rounds = [r["round"] for r in iterative]
+    overall_sims = [r["mask_similarity"]["overall"] for r in iterative]
+
+    fig.add_trace(
+        go.Scatter(
+            x=rounds,
+            y=overall_sims,
+            mode="lines+markers",
+            name="Overall Jaccard",
+            marker=dict(size=10),
+            line=dict(color="blue", width=2),
+        ),
+        row=1,
+        col=1,
+    )
+
+    # Per-layer breakdown (skip 'overall' key)
+    layer_keys = [k for k in iterative[0]["mask_similarity"] if k != "overall"]
+    # Filter to weight layers only (skip biases for clarity)
+    weight_keys = [k for k in layer_keys if "weight" in k]
+
+    colors = [
+        "blue",
+        "green",
+        "orange",
+        "red",
+        "purple",
+        "brown",
+        "pink",
+        "gray",
+        "cyan",
+        "magenta",
+    ]
+    for i, layer_key in enumerate(weight_keys):
+        sims = [r["mask_similarity"][layer_key] for r in iterative]
+        color = colors[i % len(colors)]
+        fig.add_trace(
+            go.Scatter(
+                x=rounds,
+                y=sims,
+                mode="lines+markers",
+                name=layer_key,
+                marker=dict(size=6),
+                line=dict(color=color),
+            ),
+            row=2,
+            col=1,
+        )
+
+    fig.update_layout(
+        title=dict(
+            text="Early-Bird Detection: Mask Similarity Across Pruning Rounds",
+            x=0.5,
+        ),
+        template="plotly_white",
+    )
+    fig.update_xaxes(title_text="Pruning Round", row=1, col=1)
+    fig.update_xaxes(title_text="Pruning Round", row=2, col=1)
+    fig.update_yaxes(title_text="Jaccard Similarity", range=[0, 1], row=1, col=1)
+    fig.update_yaxes(title_text="Jaccard Similarity", range=[0, 1], row=2, col=1)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    fig.write_html(str(output_dir / "mask_similarity.html"))
+    print(f"Saved mask_similarity plot to {output_dir}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -434,6 +595,8 @@ def main():
     plot_training_curves(summary, results_dir, output_dir)
     plot_rewind_comparison(summary, output_dir)
     plot_rewind_one_shot_comparison(summary, output_dir)
+    plot_mask_similarity(summary, output_dir)
+    plot_data_efficiency(summary, output_dir)
     print("Done!")
 
 
