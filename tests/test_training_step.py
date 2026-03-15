@@ -21,11 +21,11 @@ def test_train_step_loss_decreases():
     optimizer, opt_state = create_optimizer(model)
     x, y = _make_fake_data(k2, n=64)
 
-    _, _, loss0 = train_step(model, optimizer, opt_state, x, y)
+    _, _, loss0, _ = train_step(model, optimizer, opt_state, x, y)
 
     # Run several steps
     for _ in range(20):
-        model, opt_state, loss = train_step(model, optimizer, opt_state, x, y)
+        model, opt_state, loss, _ = train_step(model, optimizer, opt_state, x, y)
 
     assert float(loss) < float(loss0)
 
@@ -38,7 +38,7 @@ def test_train_step_updates_model():
     x, y = _make_fake_data(k2, n=32)
 
     w_before = model.layers[0].weight.copy()
-    model, _, _ = train_step(model, optimizer, opt_state, x, y)
+    model, _, _, _ = train_step(model, optimizer, opt_state, x, y)
     w_after = model.layers[0].weight
 
     assert not jnp.array_equal(w_before, w_after)

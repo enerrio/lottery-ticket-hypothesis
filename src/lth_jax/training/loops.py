@@ -28,20 +28,22 @@ class Checkpoint:
 
 
 @eqx.filter_jit
+@eqx.debug.assert_max_traces(max_traces=4)
 def train_step(
     model: eqx.Module,
     optimizer: optax.GradientTransformation,
     opt_state: optax.OptState,
     x: Float[Array, "batch ..."],
     y: Int[Array, " batch"],
-) -> tuple[eqx.Module, optax.OptState, Scalar]:
+) -> tuple[eqx.Module, optax.OptState, Scalar, Scalar]:
     """Single training step: forward, loss, grads, update."""
     loss, grads = loss_fn(model, x, y)
+    grad_norm = optax.tree_utils.tree_norm(grads)
     updates, opt_state = optimizer.update(
         grads, opt_state, eqx.filter(model, eqx.is_array)
     )
     model = eqx.apply_updates(model, updates)
-    return model, opt_state, loss
+    return model, opt_state, loss, grad_norm
 
 
 def evaluate(
@@ -51,6 +53,7 @@ def evaluate(
     batch_size: int = 1024,
 ) -> dict[str, float]:
     """Compute loss and accuracy over a full dataset."""
+    model = eqx.nn.inference_mode(model)
     n = x.shape[0]
     total_loss = 0.0
     total_acc = 0.0
@@ -120,12 +123,16 @@ def train(
 
     for epoch in range(epochs):
         epoch_loss = 0.0
+        epoch_grad_norm = 0.0
         for _ in range(steps_per_epoch):
             xb, yb = next(batch_gen)
-            model, opt_state, loss = train_step(model, optimizer, opt_state, xb, yb)
+            model, opt_state, loss, grad_norm = train_step(
+                model, optimizer, opt_state, xb, yb
+            )
             if mask is not None:
                 model = apply_mask(model, mask)
             epoch_loss += float(loss)
+            epoch_grad_norm += float(grad_norm)
             global_step += 1
 
             if global_step in pending_k:
@@ -137,11 +144,13 @@ def train(
                 print(f"  [checkpoint saved at iteration {global_step}]")
 
         train_loss = epoch_loss / steps_per_epoch
+        avg_grad_norm = epoch_grad_norm / steps_per_epoch
         test_metrics = evaluate(model, x_test, y_test)
 
         record = {
             "epoch": epoch + 1,
             "train_loss": train_loss,
+            "grad_norm": avg_grad_norm,
             "test_loss": test_metrics["loss"],
             "test_accuracy": test_metrics["accuracy"],
         }
@@ -149,6 +158,7 @@ def train(
         print(
             f"Epoch {record['epoch']:3d} | "
             f"train_loss: {train_loss:.4f} | "
+            f"grad_norm: {avg_grad_norm:.4f} | "
             f"test_loss: {test_metrics['loss']:.4f} | "
             f"test_acc: {test_metrics['accuracy']:.4f}"
         )
