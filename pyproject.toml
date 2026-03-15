@@ -38,4 +38,5 @@ testpaths = ["tests"]
 exclude = ["*.ipynb"]
 
 [tool.ruff.lint]
+select = ["E", "F", "I"]
 ignore = ["F722", "E741"]
