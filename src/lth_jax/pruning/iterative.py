@@ -42,8 +42,8 @@ def iterative_prune(
     mask = create_full_mask(initial_params)
     model = initial_params
     results: list[dict[str, Any]] = []
-    prev_trained_model = None
-    prev_mask = None
+    prev_trained_model: eqx.Module | None = None
+    prev_mask: eqx.Module | None = None
 
     for round_idx in range(rounds):
         key, train_key = jr.split(key)
@@ -65,7 +65,7 @@ def iterative_prune(
 
         # Compute weight magnitude rank correlation vs previous round
         rank_corr = None
-        if prev_trained_model is not None:
+        if prev_trained_model is not None and prev_mask is not None:
             rank_corr = weight_rank_correlation(
                 prev_trained_model,
                 prev_mask,
