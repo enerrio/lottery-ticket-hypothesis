@@ -64,15 +64,26 @@ def batches(
     batch_size: int,
     key: jax.Array,
 ):
-    """Yield (image_batch, label_batch) forever, reshuffling each epoch."""
+    """Yield (image_batch, label_batch) forever, reshuffling each epoch.
+
+    Uses numpy for shuffling to avoid allocating full JAX copies of the
+    dataset each epoch. Only the per-batch slices are converted to JAX arrays.
+    """
     n = images.shape[0]
+    images_np = np.asarray(images)
+    labels_np = np.asarray(labels)
+    # Seed a numpy RNG from the JAX key for reproducible shuffling
+    seed = int(jr.randint(key, (), 0, 2**31 - 1))
+    rng = np.random.default_rng(seed)
     while True:
-        key, subkey = jr.split(key)
-        perm = jr.permutation(subkey, n)
-        images_shuffled = images[perm]
-        labels_shuffled = labels[perm]
+        perm = rng.permutation(n)
+        images_shuffled = images_np[perm]
+        labels_shuffled = labels_np[perm]
         for start in range(0, n, batch_size):
             end = start + batch_size
             if end > n:
                 break
-            yield images_shuffled[start:end], labels_shuffled[start:end]
+            yield (
+                jnp.array(images_shuffled[start:end]),
+                jnp.array(labels_shuffled[start:end]),
+            )
