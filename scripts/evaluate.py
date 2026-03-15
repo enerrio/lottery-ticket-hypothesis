@@ -19,11 +19,16 @@ import yaml
 
 from lth_jax.data.cifar10 import load_cifar10
 from lth_jax.data.mnist import load_mnist
+from lth_jax.data.subsample import stratified_subsample
 from lth_jax.models.convnet import ConvNet
 from lth_jax.models.mlp import MLP
 from lth_jax.pruning.iterative import iterative_prune
+from lth_jax.pruning.magnitude import magnitude_prune
+from lth_jax.pruning.masks import count_nonzero, create_full_mask
 from lth_jax.pruning.one_shot import one_shot_prune, random_reinit_baseline
-from lth_jax.training.optim import build_optimizer
+from lth_jax.pruning.rewind import rewind
+from lth_jax.training.loops import train
+from lth_jax.training.optim import build_optimizer, init_opt_state
 from lth_jax.utils.io import load_checkpoint, save_metrics
 
 
@@ -196,6 +201,112 @@ def run_for_rewind_k(
     }
 
 
+def run_data_efficiency(
+    trained_model: eqx.Module,
+    initial_params: eqx.Module,
+    train_data: tuple,
+    test_data: tuple,
+    cfg: dict,
+    optimizer: optax.GradientTransformation,
+    key: jax.Array,
+) -> list[dict]:
+    """Test winning ticket generalization on reduced training data.
+
+    For each data fraction, trains:
+    - Dense model from θ_0
+    - Winning tickets at specified sparsity levels (masks from trained model)
+
+    All models are evaluated on the full test set.
+    """
+    data_fractions = cfg.get("data_fractions", [])
+    sparsity_levels = cfg.get("data_efficiency_sparsities", [])
+    eval_every = cfg.get("sparse_eval_every_epochs", cfg["epochs"])
+
+    if not data_fractions or not sparsity_levels:
+        return []
+
+    # Get masks at each sparsity level via one-shot magnitude pruning
+    masks = {}
+    for target_sparsity in sparsity_levels:
+        full_mask = create_full_mask(trained_model)
+        mask = magnitude_prune(trained_model, full_mask, target_sparsity)
+        active, total, actual_sparsity = count_nonzero(mask)
+        masks[target_sparsity] = mask
+        print(
+            f"Data efficiency mask: target {target_sparsity * 100:.0f}% → "
+            f"actual {actual_sparsity * 100:.1f}% sparse "
+            f"({active:,}/{total:,} params)"
+        )
+
+    results = []
+
+    for frac in data_fractions:
+        print(f"\n{'=' * 60}")
+        print(f"Data efficiency: {frac * 100:.0f}% of training data")
+        print(f"{'=' * 60}")
+
+        key, subsample_key = jr.split(key)
+        x_sub, y_sub = stratified_subsample(
+            train_data[0], train_data[1], frac, subsample_key
+        )
+        sub_train_data = (x_sub, y_sub)
+        print(f"  Subsampled: {x_sub.shape[0]} examples")
+
+        frac_result: dict = {"data_fraction": frac, "n_train": int(x_sub.shape[0])}
+
+        # Dense baseline on subsampled data
+        key, dense_key = jr.split(key)
+        opt_state = init_opt_state(optimizer, initial_params)
+        _, dense_history, _ = train(
+            model=initial_params,
+            optimizer=optimizer,
+            opt_state=opt_state,
+            train_data=sub_train_data,
+            test_data=test_data,
+            epochs=cfg["epochs"],
+            batch_size=cfg["batch_size"],
+            key=dense_key,
+            eval_every_epochs=eval_every,
+        )
+        frac_result["dense_accuracy"] = dense_history[-1]["test_accuracy"]
+        print(f"  Dense: {frac_result['dense_accuracy']:.4f}")
+
+        # Winning tickets on subsampled data
+        ticket_results = []
+        for target_sparsity in sparsity_levels:
+            key, ticket_key = jr.split(key)
+            mask = masks[target_sparsity]
+            rewound = rewind(trained_model, initial_params, mask)
+            opt_state = init_opt_state(optimizer, rewound)
+            _, ticket_history, _ = train(
+                model=rewound,
+                optimizer=optimizer,
+                opt_state=opt_state,
+                train_data=sub_train_data,
+                test_data=test_data,
+                epochs=cfg["epochs"],
+                batch_size=cfg["batch_size"],
+                key=ticket_key,
+                mask=mask,
+                eval_every_epochs=eval_every,
+            )
+            _, _, actual_sparsity = count_nonzero(mask)
+            acc = ticket_history[-1]["test_accuracy"]
+            ticket_results.append(
+                {
+                    "target_sparsity": target_sparsity,
+                    "actual_sparsity": actual_sparsity,
+                    "test_accuracy": acc,
+                }
+            )
+            print(f"  Ticket ({actual_sparsity * 100:.1f}% sparse): {acc:.4f}")
+
+        frac_result["tickets"] = ticket_results
+        results.append(frac_result)
+
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=str, required=True)
@@ -291,6 +402,26 @@ def main():
                     r["history"],
                 )
 
+    # Data efficiency experiments (if configured)
+    data_efficiency_results = []
+    if cfg.get("data_fractions") and cfg.get("data_efficiency_sparsities"):
+        # Use θ_0 for data efficiency experiments
+        k0_path = baseline_dir / "model_init_k0.eqx"
+        if not k0_path.exists():
+            k0_path = baseline_dir / "model_init.eqx"
+        initial_params_k0 = load_checkpoint(k0_path, skeleton)
+
+        key, de_key = jr.split(key)
+        data_efficiency_results = run_data_efficiency(
+            trained_model=trained_model,
+            initial_params=initial_params_k0,
+            train_data=train_data,
+            test_data=test_data,
+            cfg=cfg,
+            optimizer=optimizer,
+            key=de_key,
+        )
+
     # Build combined summary
     summary = {
         "baseline_accuracy": baseline_acc,
@@ -312,6 +443,7 @@ def main():
                     "round": r["round"],
                     "sparsity": r["sparsity"],
                     "test_accuracy": r["test_accuracy"],
+                    "mask_similarity": r.get("mask_similarity"),
                 }
                 for r in results["iterative"]
             ],
@@ -321,6 +453,9 @@ def main():
     if "0" in summary["rewind_results"]:
         summary["one_shot"] = summary["rewind_results"]["0"]["one_shot"]
         summary["iterative"] = summary["rewind_results"]["0"]["iterative"]
+
+    if data_efficiency_results:
+        summary["data_efficiency"] = data_efficiency_results
 
     save_metrics(output_dir / "summary.json", [summary])
 
@@ -345,6 +480,18 @@ def main():
                 f"  Round {r['round']}: {r['sparsity'] * 100:5.1f}% sparse | "
                 f"acc {r['test_accuracy']:.4f}"
             )
+
+    if data_efficiency_results:
+        print("\n--- Data Efficiency ---")
+        for r in data_efficiency_results:
+            frac = r["data_fraction"]
+            print(f"  {frac * 100:.0f}% data ({r['n_train']} examples):")
+            print(f"    Dense: {r['dense_accuracy']:.4f}")
+            for t in r["tickets"]:
+                print(
+                    f"    Ticket ({t['actual_sparsity'] * 100:.1f}% sparse): "
+                    f"{t['test_accuracy']:.4f}"
+                )
 
 
 if __name__ == "__main__":
