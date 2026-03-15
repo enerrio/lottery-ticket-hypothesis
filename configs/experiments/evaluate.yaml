@@ -1,12 +1,26 @@
+# Model & training
 seed: 42
 epochs: 20
 batch_size: 64
 lr: 1.2e-3
+model: mlp
+
+# Paths
 data_dir: data/raw/mnist
 output_dir: outputs/mnist/mlp/experiments
 baseline_dir: outputs/mnist/mlp/baseline
-model: mlp
+
+# One-shot pruning
 prune_fractions: [0.2, 0.5, 0.8]
+
+# Iterative pruning
 rounds: 12
 prune_fraction: 0.2
+
+# Learning rate rewinding
 rewind_iterations: [0]
+
+# Data efficiency
+# Retrain dense + winning tickets on subsets of training data
+data_fractions: [0.5, 0.25, 0.1]
+data_efficiency_sparsities: [0.8, 0.95]

@@ -1,17 +1,26 @@
+# Model & training
 seed: 42
 epochs: 30
 batch_size: 64
 lr: 0.01
-data_dir: data/raw/cifar-10-batches-py
-output_dir: outputs/cifar10/conv4/experiments
-baseline_dir: outputs/cifar10/conv4/baseline
 model: conv4
 optimizer: sgd
 momentum: 0.9
 weight_decay: 0.0
+
+# Paths
+data_dir: data/raw/cifar-10-batches-py
+output_dir: outputs/cifar10/conv4/experiments
+baseline_dir: outputs/cifar10/conv4/baseline
+
+# One-shot pruning
 prune_fractions: [0.2, 0.5, 0.8]
+
+# Iterative pruning
 rounds: 5
 prune_fraction: 0.45
+
+# Learning rate rewinding
 rewind_iterations: [0, 100, 500]
 full_history_rewind_iterations: [0]
 random_reinit_rewind_iterations: [0]

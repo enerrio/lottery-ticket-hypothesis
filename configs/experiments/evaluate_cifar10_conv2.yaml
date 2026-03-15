@@ -1,18 +1,32 @@
+# Model & training
 seed: 42
 epochs: 30
 batch_size: 64
 lr: 0.01
-data_dir: data/raw/cifar-10-batches-py
-output_dir: outputs/cifar10/conv2/experiments
-baseline_dir: outputs/cifar10/conv2/baseline
 model: conv2
 optimizer: sgd
 momentum: 0.9
 weight_decay: 0.0
+
+# Paths
+data_dir: data/raw/cifar-10-batches-py
+output_dir: outputs/cifar10/conv2/experiments
+baseline_dir: outputs/cifar10/conv2/baseline
+
+# One-shot pruning
 prune_fractions: [0.2, 0.5, 0.8]
+
+# Iterative pruning
 rounds: 5
 prune_fraction: 0.45
+
+# Learning rate rewinding
 rewind_iterations: [0, 100]
 full_history_rewind_iterations: [0]
 random_reinit_rewind_iterations: [0]
 sparse_eval_every_epochs: 30
+
+# Data efficiency
+# Retrain dense + winning tickets on subsets of training data
+data_fractions: [0.5, 0.25, 0.1]
+data_efficiency_sparsities: [0.5, 0.85]
