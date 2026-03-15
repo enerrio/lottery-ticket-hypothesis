@@ -115,6 +115,7 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
                 x=epochs,
                 y=[r["train_loss"] for r in baseline_history],
                 name="Dense",
+                legendgroup="Dense",
                 line=dict(color="black", dash="dash"),
             ),
             row=1,
@@ -125,6 +126,7 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
                 x=epochs,
                 y=[r["test_accuracy"] for r in baseline_history],
                 name="Dense",
+                legendgroup="Dense",
                 line=dict(color="black", dash="dash"),
                 showlegend=False,
             ),
@@ -147,11 +149,13 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
             pct = frac_dir.name.replace("prune_", "")
             epochs = [r["epoch"] for r in history]
             color = colors[i % len(colors)]
+            trace_name = f"One-shot {pct}%"
             fig.add_trace(
                 go.Scatter(
                     x=epochs,
                     y=[r["train_loss"] for r in history],
-                    name=f"One-shot {pct}%",
+                    name=trace_name,
+                    legendgroup=trace_name,
                     line=dict(color=color),
                 ),
                 row=1,
@@ -161,7 +165,8 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
                 go.Scatter(
                     x=epochs,
                     y=[r["test_accuracy"] for r in history],
-                    name=f"One-shot {pct}%",
+                    name=trace_name,
+                    legendgroup=trace_name,
                     line=dict(color=color),
                     showlegend=False,
                 ),
@@ -180,11 +185,13 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
             last_round = load_json(round_files[-1])
             total_rounds = len(round_files)
             epochs = [r["epoch"] for r in last_round]
+            trace_name = f"Iterative (round {total_rounds}/{total_rounds})"
             fig.add_trace(
                 go.Scatter(
                     x=epochs,
                     y=[r["train_loss"] for r in last_round],
-                    name=f"Iterative (round {total_rounds}/{total_rounds})",
+                    name=trace_name,
+                    legendgroup=trace_name,
                     line=dict(color="green"),
                 ),
                 row=1,
@@ -194,7 +201,8 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
                 go.Scatter(
                     x=epochs,
                     y=[r["test_accuracy"] for r in last_round],
-                    name=f"Iterative (round {total_rounds}/{total_rounds})",
+                    name=trace_name,
+                    legendgroup=trace_name,
                     line=dict(color="green"),
                     showlegend=False,
                 ),
