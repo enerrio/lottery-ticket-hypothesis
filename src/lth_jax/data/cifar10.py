@@ -12,7 +12,9 @@ def _load_batch(path: Path) -> tuple[np.ndarray, np.ndarray]:
     with open(path, "rb") as f:
         with warnings.catch_warnings():
             warnings.filterwarnings(
-                "ignore", category=DeprecationWarning, message="dtype"
+                "ignore",
+                category=np.exceptions.VisibleDeprecationWarning,
+                message="dtype",
             )
             batch = pickle.load(f, encoding="bytes")
     images = batch[b"data"]  # (10000, 3072) uint8
