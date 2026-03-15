@@ -116,3 +116,27 @@ def test_train_returns_initial_params(optimizer):
     w_init = initial_params.layers[0].weight
     w_trained = trained_model.layers[0].weight
     assert not jnp.array_equal(w_init, w_trained)
+
+
+def test_train_can_skip_intermediate_evals(optimizer):
+    key = jr.key(7)
+    k1, k2, k3 = jr.split(key, 3)
+    model = MLP(key=k1)
+    opt_state = init_opt_state(optimizer, model)
+
+    train_data = _make_fake_data(k2, n=256)
+    test_data = _make_fake_data(k3, n=64)
+
+    _, history, _ = train(
+        model,
+        optimizer,
+        opt_state,
+        train_data,
+        test_data,
+        epochs=5,
+        batch_size=64,
+        key=jr.key(8),
+        eval_every_epochs=2,
+    )
+
+    assert [record["epoch"] for record in history] == [2, 4, 5]
