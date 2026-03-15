@@ -6,7 +6,7 @@ import jax.numpy as jnp
 import jax.random as jr
 import optax
 
-from lth_jax.analysis.mask_similarity import mask_similarity
+from lth_jax.analysis.mask_similarity import weight_rank_correlation
 from lth_jax.pruning.magnitude import magnitude_prune
 from lth_jax.pruning.masks import count_nonzero, create_full_mask
 from lth_jax.pruning.rewind import rewind
@@ -34,12 +34,16 @@ def iterative_prune(
       3. Rewind to θ_0 with the cumulative mask applied
       4. Record accuracy at this sparsity level
 
+    Also tracks weight magnitude rank correlation between consecutive rounds
+    to detect early-bird tickets (structural stability).
+
     Returns a list of per-round result dicts.
     """
-    prev_mask = create_full_mask(initial_params)
-    mask = prev_mask
+    mask = create_full_mask(initial_params)
     model = initial_params
     results: list[dict[str, Any]] = []
+    prev_trained_model = None
+    prev_mask = None
 
     for round_idx in range(rounds):
         key, train_key = jr.split(key)
@@ -59,23 +63,33 @@ def iterative_prune(
             eval_every_epochs=eval_every_epochs,
         )
 
-        # Prune by magnitude on trained weights
+        # Compute weight magnitude rank correlation vs previous round
+        rank_corr = None
+        if prev_trained_model is not None:
+            rank_corr = weight_rank_correlation(
+                prev_trained_model,
+                prev_mask,
+                trained_model,
+                mask,
+            )
+
+        prev_trained_model = trained_model
         prev_mask = mask
+
+        # Prune by magnitude on trained weights
         mask = magnitude_prune(trained_model, mask, prune_fraction)
         active, total, sparsity = count_nonzero(mask)
-
-        # Compute mask similarity vs previous round
-        similarity = mask_similarity(prev_mask, mask)
 
         # Rewind to θ_0 with updated mask
         model = rewind(trained_model, initial_params, mask)
 
         test_acc = history[-1]["test_accuracy"]
+        corr_str = f"{rank_corr['overall']:.4f}" if rank_corr else "n/a"
         print(
             f"Round {round_idx + 1}/{rounds} | "
             f"{active:,}/{total:,} params ({sparsity * 100:.1f}% sparse) | "
             f"test_acc: {test_acc:.4f} | "
-            f"mask_sim: {similarity['overall']:.4f}"
+            f"rank_corr: {corr_str}"
         )
 
         results.append(
@@ -86,7 +100,7 @@ def iterative_prune(
                 "sparsity": sparsity,
                 "test_accuracy": test_acc,
                 "history": history,
-                "mask_similarity": similarity,
+                "mask_similarity": rank_corr,
             }
         )
 

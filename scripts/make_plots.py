@@ -471,10 +471,11 @@ def plot_data_efficiency(summary: dict, output_dir: Path) -> None:
 
 
 def plot_mask_similarity(summary: dict, output_dir: Path) -> None:
-    """Mask similarity (Jaccard) across iterative pruning rounds.
+    """Weight magnitude rank correlation across iterative pruning rounds.
 
-    Shows overall similarity and per-layer breakdown to detect early-bird
-    tickets — rounds where the mask structure stabilizes.
+    Shows whether the same weights consistently end up as least important
+    across rounds. High correlation = stable structure = early-bird ticket.
+    Round 1 has no data (no previous round to compare to).
     Uses k=0 iterative results.
     """
     if "one_shot" in summary:
@@ -485,27 +486,31 @@ def plot_mask_similarity(summary: dict, output_dir: Path) -> None:
         print("  No k=0 iterative results found, skipping mask_similarity plot")
         return
 
-    # Check that mask_similarity data exists
-    if not iterative or iterative[0].get("mask_similarity") is None:
+    # Filter to rounds that have mask_similarity data (round 1 will be None)
+    rounds_with_data = [r for r in iterative if r.get("mask_similarity") is not None]
+    if not rounds_with_data:
         print("  No mask similarity data found, skipping plot")
         return
 
     fig = make_subplots(
         rows=2,
         cols=1,
-        subplot_titles=("Overall Mask Similarity", "Per-Layer Mask Similarity"),
+        subplot_titles=(
+            "Overall Weight Rank Correlation",
+            "Per-Layer Weight Rank Correlation",
+        ),
         vertical_spacing=0.15,
     )
 
-    rounds = [r["round"] for r in iterative]
-    overall_sims = [r["mask_similarity"]["overall"] for r in iterative]
+    rounds = [r["round"] for r in rounds_with_data]
+    overall_corrs = [r["mask_similarity"]["overall"] for r in rounds_with_data]
 
     fig.add_trace(
         go.Scatter(
             x=rounds,
-            y=overall_sims,
+            y=overall_corrs,
             mode="lines+markers",
-            name="Overall Jaccard",
+            name="Overall",
             marker=dict(size=10),
             line=dict(color="blue", width=2),
         ),
@@ -514,8 +519,7 @@ def plot_mask_similarity(summary: dict, output_dir: Path) -> None:
     )
 
     # Per-layer breakdown (skip 'overall' key)
-    layer_keys = [k for k in iterative[0]["mask_similarity"] if k != "overall"]
-    # Filter to weight layers only (skip biases for clarity)
+    layer_keys = [k for k in rounds_with_data[0]["mask_similarity"] if k != "overall"]
     weight_keys = [k for k in layer_keys if "weight" in k]
 
     colors = [
@@ -531,12 +535,12 @@ def plot_mask_similarity(summary: dict, output_dir: Path) -> None:
         "magenta",
     ]
     for i, layer_key in enumerate(weight_keys):
-        sims = [r["mask_similarity"][layer_key] for r in iterative]
+        corrs = [r["mask_similarity"][layer_key] for r in rounds_with_data]
         color = colors[i % len(colors)]
         fig.add_trace(
             go.Scatter(
                 x=rounds,
-                y=sims,
+                y=corrs,
                 mode="lines+markers",
                 name=layer_key,
                 marker=dict(size=6),
@@ -548,15 +552,15 @@ def plot_mask_similarity(summary: dict, output_dir: Path) -> None:
 
     fig.update_layout(
         title=dict(
-            text="Early-Bird Detection: Mask Similarity Across Pruning Rounds",
+            text="Early-Bird Detection: Weight Rank Stability Across Pruning Rounds",
             x=0.5,
         ),
         template="plotly_white",
     )
     fig.update_xaxes(title_text="Pruning Round", row=1, col=1)
     fig.update_xaxes(title_text="Pruning Round", row=2, col=1)
-    fig.update_yaxes(title_text="Jaccard Similarity", range=[0, 1], row=1, col=1)
-    fig.update_yaxes(title_text="Jaccard Similarity", range=[0, 1], row=2, col=1)
+    fig.update_yaxes(title_text="Spearman Rank Correlation", row=1, col=1)
+    fig.update_yaxes(title_text="Spearman Rank Correlation", row=2, col=1)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     fig.write_html(str(output_dir / "mask_similarity.html"))
