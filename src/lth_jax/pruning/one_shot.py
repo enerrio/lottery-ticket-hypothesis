@@ -22,6 +22,7 @@ def one_shot_prune(
     batch_size: int,
     optimizer: optax.GradientTransformation,
     key: jax.Array,
+    eval_every_epochs: int = 1,
 ) -> dict[str, Any]:
     """Run one-shot pruning: prune by magnitude, rewind to θ_0, retrain.
 
@@ -52,6 +53,7 @@ def one_shot_prune(
         batch_size=batch_size,
         key=key,
         mask=mask,
+        eval_every_epochs=eval_every_epochs,
     )
 
     return {
@@ -74,6 +76,7 @@ def random_reinit_baseline(
     batch_size: int,
     optimizer: optax.GradientTransformation,
     key: jax.Array,
+    eval_every_epochs: int = 1,
 ) -> dict[str, Any]:
     """Control: same mask but with fresh random weights instead of θ_0."""
     fresh_model = model_factory(model_key)
@@ -90,6 +93,7 @@ def random_reinit_baseline(
         batch_size=batch_size,
         key=key,
         mask=mask,
+        eval_every_epochs=eval_every_epochs,
     )
 
     return {

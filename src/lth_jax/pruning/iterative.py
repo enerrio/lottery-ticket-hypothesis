@@ -23,6 +23,7 @@ def iterative_prune(
     batch_size: int,
     optimizer: optax.GradientTransformation,
     key: jax.Array,
+    eval_every_epochs: int = 1,
 ) -> list[dict[str, Any]]:
     """Iterative magnitude pruning (the LTH loop).
 
@@ -53,6 +54,7 @@ def iterative_prune(
             batch_size=batch_size,
             key=train_key,
             mask=mask,
+            eval_every_epochs=eval_every_epochs,
         )
 
         # Prune by magnitude on trained weights

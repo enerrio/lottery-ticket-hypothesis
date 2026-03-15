@@ -105,6 +105,7 @@ def train(
     key: jax.Array,
     mask: eqx.Module | None = None,
     rewind_iterations: list[int] | None = None,
+    eval_every_epochs: int = 1,
 ) -> tuple[M, list[dict[str, Any]], dict[int, Checkpoint]]:
     """Train for N epochs.
 
@@ -119,6 +120,8 @@ def train(
     """
     if rewind_iterations is None or len(rewind_iterations) == 0:
         rewind_iterations = [0]
+    if eval_every_epochs < 1:
+        raise ValueError("eval_every_epochs must be >= 1")
     # Ensure 0 is always included (we always want θ_0)
     if 0 not in rewind_iterations:
         rewind_iterations = [0, *rewind_iterations]
@@ -157,6 +160,10 @@ def train(
 
         train_loss = float(epoch_loss) / steps_per_epoch
         avg_grad_norm = float(epoch_grad_norm) / steps_per_epoch
+        should_eval = (epoch + 1) % eval_every_epochs == 0 or epoch == epochs - 1
+        if not should_eval:
+            continue
+
         test_metrics = evaluate(model, x_test, y_test)
 
         record = {
