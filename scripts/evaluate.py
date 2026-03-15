@@ -14,6 +14,7 @@ from pathlib import Path
 import equinox as eqx
 import jax
 import jax.random as jr
+import optax
 import yaml
 
 from lth_jax.data.cifar10 import load_cifar10
@@ -22,6 +23,7 @@ from lth_jax.models.convnet import ConvNet
 from lth_jax.models.mlp import MLP
 from lth_jax.pruning.iterative import iterative_prune
 from lth_jax.pruning.one_shot import one_shot_prune, random_reinit_baseline
+from lth_jax.training.optim import build_optimizer
 from lth_jax.utils.io import load_checkpoint, save_metrics
 
 
@@ -46,14 +48,12 @@ def run_one_shot(
     train_data: tuple,
     test_data: tuple,
     cfg: dict,
+    optimizer: optax.GradientTransformation,
     key: jax.Array,
 ) -> list[dict]:
     """Run one-shot pruning at multiple sparsity levels."""
     results = []
     model_name = cfg.get("model", "mlp")
-    opt_name = cfg.get("optimizer", "adam")
-    momentum = cfg.get("momentum", 0.9)
-    weight_decay = cfg.get("weight_decay", 0.0)
 
     for frac in cfg["prune_fractions"]:
         print(f"\n{'=' * 60}")
@@ -71,11 +71,8 @@ def run_one_shot(
             test_data=test_data,
             epochs=cfg["epochs"],
             batch_size=cfg["batch_size"],
-            lr=cfg["lr"],
+            optimizer=optimizer,
             key=ticket_key,
-            optimizer_name=opt_name,
-            momentum=momentum,
-            weight_decay=weight_decay,
         )
         elapsed = time.time() - start
         ticket_acc = result["history"][-1]["test_accuracy"]
@@ -90,11 +87,8 @@ def run_one_shot(
             test_data=test_data,
             epochs=cfg["epochs"],
             batch_size=cfg["batch_size"],
-            lr=cfg["lr"],
+            optimizer=optimizer,
             key=reinit_key,
-            optimizer_name=opt_name,
-            momentum=momentum,
-            weight_decay=weight_decay,
         )
         reinit_acc = reinit_result["history"][-1]["test_accuracy"]
         print(f"Random re-init accuracy: {reinit_acc:.4f}")
@@ -118,6 +112,7 @@ def run_iterative(
     train_data: tuple,
     test_data: tuple,
     cfg: dict,
+    optimizer: optax.GradientTransformation,
     key: jax.Array,
 ) -> list[dict]:
     """Run iterative pruning."""
@@ -136,11 +131,8 @@ def run_iterative(
         prune_fraction=cfg["prune_fraction"],
         epochs=cfg["epochs"],
         batch_size=cfg["batch_size"],
-        lr=cfg["lr"],
+        optimizer=optimizer,
         key=key,
-        optimizer_name=cfg.get("optimizer", "adam"),
-        momentum=cfg.get("momentum", 0.9),
-        weight_decay=cfg.get("weight_decay", 0.0),
     )
 
     return results
@@ -153,6 +145,7 @@ def run_for_rewind_k(
     train_data: tuple,
     test_data: tuple,
     cfg: dict,
+    optimizer: optax.GradientTransformation,
     key: jax.Array,
 ) -> dict:
     """Run the full pruning suite for a single rewind checkpoint k."""
@@ -163,11 +156,11 @@ def run_for_rewind_k(
     key, os_key, it_key = jr.split(key, 3)
 
     one_shot_results = run_one_shot(
-        trained_model, initial_params, train_data, test_data, cfg, os_key
+        trained_model, initial_params, train_data, test_data, cfg, optimizer, os_key
     )
 
     iterative_results = run_iterative(
-        initial_params, train_data, test_data, cfg, it_key
+        initial_params, train_data, test_data, cfg, optimizer, it_key
     )
 
     return {
@@ -206,6 +199,14 @@ def main():
 
     output_dir = Path(cfg["output_dir"])
 
+    # Build the optimizer once so all runs share the same JIT-compiled train_step
+    optimizer = build_optimizer(
+        optimizer_name=cfg.get("optimizer", "adam"),
+        lr=cfg["lr"],
+        momentum=cfg.get("momentum", 0.9),
+        weight_decay=cfg.get("weight_decay", 0.0),
+    )
+
     # Determine rewind k values
     rewind_iterations = cfg.get("rewind_iterations", [0])
     if 0 not in rewind_iterations:
@@ -229,7 +230,14 @@ def main():
 
         initial_params = load_checkpoint(k_path, skeleton)
         results = run_for_rewind_k(
-            k, trained_model, initial_params, train_data, test_data, cfg, k_key
+            k,
+            trained_model,
+            initial_params,
+            train_data,
+            test_data,
+            cfg,
+            optimizer,
+            k_key,
         )
         all_k_results[k] = results
 

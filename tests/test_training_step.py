@@ -1,9 +1,10 @@
 import jax.numpy as jnp
 import jax.random as jr
+import pytest
 
 from lth_jax.models.mlp import MLP
 from lth_jax.training.loops import evaluate, train, train_step
-from lth_jax.training.optim import create_optimizer
+from lth_jax.training.optim import build_optimizer, init_opt_state
 
 
 def _make_fake_data(key, n=256):
@@ -14,31 +15,39 @@ def _make_fake_data(key, n=256):
     return x, y
 
 
-def test_train_step_loss_decreases():
+@pytest.fixture(scope="module")
+def optimizer():
+    """Single optimizer instance shared across all tests to avoid JIT retracing."""
+    return build_optimizer()
+
+
+def test_train_step_loss_decreases(optimizer):
     key = jr.key(0)
     k1, k2 = jr.split(key)
     model = MLP(key=k1)
-    optimizer, opt_state = create_optimizer(model)
+    opt_state = init_opt_state(optimizer, model)
     x, y = _make_fake_data(k2, n=64)
 
-    _, _, loss0, _ = train_step(model, optimizer, opt_state, x, y)
+    _, _, loss0, _ = train_step(model, optimizer, opt_state, x, y, mask=None)
 
     # Run several steps
     for _ in range(20):
-        model, opt_state, loss, _ = train_step(model, optimizer, opt_state, x, y)
+        model, opt_state, loss, _ = train_step(
+            model, optimizer, opt_state, x, y, mask=None
+        )
 
     assert float(loss) < float(loss0)
 
 
-def test_train_step_updates_model():
+def test_train_step_updates_model(optimizer):
     key = jr.key(42)
     k1, k2 = jr.split(key)
     model = MLP(key=k1)
-    optimizer, opt_state = create_optimizer(model)
-    x, y = _make_fake_data(k2, n=32)
+    opt_state = init_opt_state(optimizer, model)
+    x, y = _make_fake_data(k2, n=64)
 
     w_before = model.layers[0].weight.copy()
-    model, _, _, _ = train_step(model, optimizer, opt_state, x, y)
+    model, _, _, _ = train_step(model, optimizer, opt_state, x, y, mask=None)
     w_after = model.layers[0].weight
 
     assert not jnp.array_equal(w_before, w_after)
@@ -55,11 +64,11 @@ def test_evaluate_returns_loss_and_accuracy():
     assert 0.0 <= metrics["accuracy"] <= 1.0
 
 
-def test_train_loss_decreases_over_epochs():
+def test_train_loss_decreases_over_epochs(optimizer):
     key = jr.key(0)
     k1, k2, k3 = jr.split(key, 3)
     model = MLP(key=k1)
-    optimizer, opt_state = create_optimizer(model)
+    opt_state = init_opt_state(optimizer, model)
 
     train_data = _make_fake_data(k2, n=256)
     test_data = _make_fake_data(k3, n=64)
@@ -79,11 +88,11 @@ def test_train_loss_decreases_over_epochs():
     assert history[-1]["train_loss"] < history[0]["train_loss"]
 
 
-def test_train_returns_initial_params():
+def test_train_returns_initial_params(optimizer):
     key = jr.key(0)
     k1, k2, k3 = jr.split(key, 3)
     model = MLP(key=k1)
-    optimizer, opt_state = create_optimizer(model)
+    opt_state = init_opt_state(optimizer, model)
 
     train_data = _make_fake_data(k2, n=128)
     test_data = _make_fake_data(k3, n=64)
