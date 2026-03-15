@@ -8,4 +8,4 @@ model: conv4
 optimizer: sgd
 momentum: 0.9
 weight_decay: 0.0
-rewind_iterations: [0, 100, 500, 1000]
+rewind_iterations: [0, 100, 500]
