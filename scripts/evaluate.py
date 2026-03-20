@@ -469,11 +469,11 @@ def main():
         print(f"\n--- Rewind k={k} ---")
         print("One-shot:")
         for r in results["one_shot"]:
-            print(
-                f"  {r['sparsity'] * 100:5.1f}% sparse | "
-                f"ticket {r['ticket_accuracy']:.4f} | "
-                f"reinit {r['reinit_accuracy']:.4f}"
-            )
+            sparsity = r["sparsity"] * 100
+            line = f"  {sparsity:5.1f}% sparse | ticket {r['ticket_accuracy']:.4f}"
+            if r["reinit_accuracy"] is not None:
+                line += f" | reinit {r['reinit_accuracy']:.4f}"
+            print(line)
         print("Iterative:")
         for r in results["iterative"]:
             print(
