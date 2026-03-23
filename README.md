@@ -6,7 +6,7 @@ Implementation of the [Lottery Ticket Hypothesis](https://arxiv.org/abs/1803.036
 
 This project reproduces the paper's key results on MNIST and CIFAR-10, implements learning rate rewinding (Frankle et al., 2020), and explores original research directions around training efficiency, data efficiency, and early-bird ticket detection.
 
-**Blog post:** [The Lottery Ticket Hypothesis](https://enerrio.bearblog.dev/lottery-ticket-hypothesis/) - covers the theory, reproduction results, and original experiments.
+**Blog post:** [The Lottery Ticket Hypothesis](https://enerrio.bearblog.dev/lotto) - covers the theory, reproduction results, and original experiments.
 
 ## Key Results
 
