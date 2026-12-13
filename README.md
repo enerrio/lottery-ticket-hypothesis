@@ -8,6 +8,13 @@ This project studies magnitude pruning, weight rewinding, subset retraining and 
 
 **Blog post:** [The Lottery Ticket Hypothesis](https://enerrio.bearblog.dev/lotto) - covers the theory, reproduction results, and original experiments.
 
+## MNIST research baseline
+
+The [seed 42 baseline](baselines/mnist/ffd9216-seed42/README.md) records the
+20-epoch dense run, one-shot controls, 12 iterative rounds and subset
+experiments with the upgraded dependencies and version 2 metrics.
+It includes the histories and instructions for regenerating the plots.
+
 ## Reproducing the blog
 
 The [published snapshot](https://github.com/enerrio/lottery-ticket-hypothesis/tree/e7d54c82798e38ee5f8460db023b2157a8ce44de)
@@ -116,6 +123,7 @@ lottery-ticket/
 │   └── utils/                      # Checkpoint I/O, metrics serialization
 ├── tests/                          # Unit and integration tests
 ├── notebooks/                      # Exploration notebooks
+├── baselines/                      # Research reference runs and metadata
 ├── outputs/                        # Published blog-v1 artifacts
 ├── runs/                           # Local research runs (ignored by Git)
 └── FINDINGS.md                     # Detailed experimental results
