@@ -9,7 +9,7 @@ from jaxtyping import Array, Float, Int, Scalar
 
 from lth_jax.data import batches
 from lth_jax.pruning.masks import apply_mask
-from lth_jax.training.losses import loss_fn
+from lth_jax.training.losses import batch_logits, loss_fn
 
 M = TypeVar("M", bound=eqx.Module)
 
@@ -54,7 +54,7 @@ def _eval_batch(
     y: Int[Array, " batch"],
 ) -> tuple[Scalar, Scalar]:
     """Return summed loss and the count of correct predictions."""
-    logits = jax.vmap(model)(x)
+    logits = batch_logits(model, x)
     batch_loss = optax.softmax_cross_entropy_with_integer_labels(logits, y)
     return jnp.sum(batch_loss), jnp.sum(jnp.argmax(logits, axis=-1) == y)
 
