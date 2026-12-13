@@ -16,6 +16,7 @@ import jax.random as jr
 import optax
 import yaml
 
+from lth_jax.analysis.tickets import save_ticket
 from lth_jax.data.cifar10 import load_cifar10
 from lth_jax.data.mnist import load_mnist
 from lth_jax.data.subsample import stratified_subsample
@@ -56,6 +57,7 @@ def run_one_shot(
     key: jax.Array,
     eval_every_epochs: int = 1,
     include_random_reinit: bool = True,
+    capture=None,
 ) -> list[dict]:
     """Run one-shot pruning at multiple sparsity levels."""
     results = []
@@ -84,6 +86,9 @@ def run_one_shot(
         elapsed = time.time() - start
         ticket_acc = result["history"][-1]["test_accuracy"]
         print(f"Winning ticket accuracy: {ticket_acc:.4f} ({elapsed:.1f}s)")
+
+        if capture is not None:
+            capture(result["mask"], fraction=frac)
 
         reinit_result = None
         reinit_acc = None
@@ -128,6 +133,7 @@ def run_iterative(
     optimizer: optax.GradientTransformation,
     key: jax.Array,
     eval_every_epochs: int = 1,
+    capture=None,
 ) -> list[dict]:
     """Run iterative pruning."""
     print(f"\n{'=' * 60}")
@@ -147,6 +153,7 @@ def run_iterative(
         batch_size=cfg["batch_size"],
         optimizer=optimizer,
         key=key,
+        on_round=(lambda n, mask: capture(mask, round_number=n)) if capture else None,
         eval_every_epochs=eval_every_epochs,
     )
 
@@ -164,6 +171,7 @@ def run_for_rewind_k(
     key: jax.Array,
     eval_every_epochs: int = 1,
     include_random_reinit: bool = True,
+    original_init: eqx.Module | None = None,
 ) -> dict:
     """Run the full pruning suite for a single rewind checkpoint k."""
     print(f"\n{'#' * 60}")
@@ -171,6 +179,16 @@ def run_for_rewind_k(
     print(f"{'#' * 60}")
 
     key, os_key, it_key = jr.split(key, 3)
+
+    capture = None
+    if original_init is not None:
+        capture = partial(
+            save_ticket,
+            initial=original_init,
+            seed=cfg["seed"],
+            rewind=k,
+            directory=Path(cfg["output_dir"]) / f"rewind_k{k}" / "masks",
+        )
 
     one_shot_results = run_one_shot(
         trained_model,
@@ -180,6 +198,7 @@ def run_for_rewind_k(
         cfg,
         optimizer,
         os_key,
+        capture=capture,
         eval_every_epochs=eval_every_epochs,
         include_random_reinit=include_random_reinit,
     )
@@ -191,6 +210,7 @@ def run_for_rewind_k(
         cfg,
         optimizer,
         it_key,
+        capture=capture,
         eval_every_epochs=eval_every_epochs,
     )
 
@@ -363,6 +383,9 @@ def main():
     random_reinit_k = set(cfg.get("random_reinit_rewind_iterations", [0]))
     sparse_eval_every_epochs = cfg.get("sparse_eval_every_epochs", cfg["epochs"])
 
+    original_init = (
+        load_checkpoint(checkpoints[0], skeleton) if cfg.get("capture_masks") else None
+    )
     for k, k_path in checkpoints.items():
         key, k_key = jr.split(key)
 
@@ -379,6 +402,7 @@ def main():
             k_key,
             eval_every_epochs=1 if keep_full_history else sparse_eval_every_epochs,
             include_random_reinit=k in random_reinit_k,
+            original_init=original_init,
         )
         all_k_results[k] = results
 

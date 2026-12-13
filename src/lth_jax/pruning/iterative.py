@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Any
 
 import equinox as eqx
@@ -25,6 +26,7 @@ def iterative_prune(
     optimizer: optax.GradientTransformation,
     key: jax.Array,
     eval_every_epochs: int = 1,
+    on_round: Callable[[int, eqx.Module], None] | None = None,
 ) -> list[dict[str, Any]]:
     """Iterative magnitude pruning (the LTH loop).
 
@@ -94,6 +96,9 @@ def iterative_prune(
                 "mask_similarity": rank_corr,
             }
         )
+
+        if on_round is not None:
+            on_round(round_idx + 1, mask)
 
         if round_idx + 1 < rounds:
             mask = magnitude_prune(trained_model, mask, prune_fraction)

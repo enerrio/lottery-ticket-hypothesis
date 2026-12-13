@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 import pytest
 import yaml
 
+from lth_jax.analysis.tickets import load_ticket
 from lth_jax.pruning import iterative
 from lth_jax.pruning.masks import count_nonzero
 from lth_jax.utils.io import check_output_dir, save_metrics
@@ -47,13 +48,14 @@ def test_experiment_summary_describes_trained_masks(tmp_path, monkeypatch):
         prune_fractions=[0.5],
         prune_fraction=0.2,
         rounds=2,
+        capture_masks=True,
     )
     path.write_text(yaml.safe_dump(cfg))
     observed = []
     original = iterative.train
 
     def record_mask(**kwargs):
-        observed.append(count_nonzero(kwargs["mask"]))
+        observed.append(kwargs["mask"])
         return original(**kwargs)
 
     monkeypatch.setattr(iterative, "train", record_mask)
@@ -65,13 +67,23 @@ def test_experiment_summary_describes_trained_masks(tmp_path, monkeypatch):
     assert summary["one_shot"][0]["reinit_accuracy"] is not None
     assert set(summary["rewind_results"]) == {"0", "1"}
     for k, run in summary["rewind_results"].items():
+        folder = results / f"rewind_k{k}/masks"
+        meta, ticket = load_ticket(folder / "prune_0.5.npz")
+        assert meta["rewind"] == int(k)
+        assert 1 - meta["active"] / meta["total"] == run["one_shot"][0]["sparsity"]
         first, second = run["iterative"]
         assert first["sparsity"] == 0
         assert first["mask_similarity"] is None
         assert second["sparsity"] == pytest.approx(0.2, abs=0.001)
         assert "layers[0].weight" in second["mask_similarity"]
         for row in run["iterative"]:
-            assert (row["active"], row["total"], row["sparsity"]) == observed.pop(0)
+            mask = observed.pop(0)
+            assert (row["active"], row["total"], row["sparsity"]) == count_nonzero(mask)
+            meta, layers = load_ticket(folder / f"round_{row['round']}.npz")
+            for i in (0, 2, 4):
+                name = f"layers[{i}]"
+                assert (layers[name].edges == mask.layers[i].weight).all()
+                assert (layers[name].signs == ticket[name].signs).all()
             history = (
                 results / f"rewind_k{k}/iterative/round_{row['round']}_metrics.json"
             )
