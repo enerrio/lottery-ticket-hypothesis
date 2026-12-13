@@ -1,0 +1,217 @@
+{
+  "git_revision": "c98cd06c7d34424d0fc22a72a13eccc637a10dc9",
+  "python": "3.13.12",
+  "backend": "cpu",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "packages": {
+    "jax": "0.12.1",
+    "jaxlib": "0.12.1",
+    "optax": "0.2.9",
+    "numpy": "2.5.5",
+    "equinox": "0.13.8",
+    "jaxtyping": "0.3.11",
+    "beartype": "0.23.1",
+    "pyyaml": "6.0.4"
+  },
+  "sha256": {
+    "uv.lock": "db19972bffa1b8d3b66e6fde6ca45503a0ccebc8dcdfc4f89fbfd7b5f71537c1",
+    "data/raw/mnist/train-images-idx3-ubyte.gz": "440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609",
+    "data/raw/mnist/train-labels-idx1-ubyte.gz": "3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c"
+  },
+  "common": {
+    "batch_size": 64,
+    "data_dir": "data/raw/mnist",
+    "optimizer": "adam",
+    "split_seed": 20261212,
+    "validation_size": 5000,
+    "model": "mlp",
+    "prune_fraction": 0.8
+  },
+  "studies": {
+    "probe": {
+      "lr": 0.0012,
+      "prefixes": [
+        0,
+        8,
+        32,
+        128,
+        512
+      ],
+      "seed_pairs": [
+        [
+          41,
+          42
+        ],
+        [
+          43,
+          44
+        ],
+        [
+          45,
+          46
+        ],
+        [
+          47,
+          48
+        ]
+      ],
+      "probe_steps": [
+        0,
+        32,
+        128,
+        256
+      ],
+      "rewind_iterations": [
+        0
+      ],
+      "driver_sha256": "ec6af510d51b25b9afb816bfb8d3b3673440f3a93aba23d169e56776ac0a2096"
+    },
+    "swap": {
+      "lr": 0.0012,
+      "prefixes": [
+        32,
+        128,
+        512
+      ],
+      "seed_pairs": [
+        [
+          41,
+          42
+        ],
+        [
+          43,
+          44
+        ],
+        [
+          45,
+          46
+        ],
+        [
+          47,
+          48
+        ]
+      ],
+      "probe_steps": [
+        0,
+        8,
+        32,
+        128,
+        256
+      ],
+      "rewind_iterations": [
+        0
+      ],
+      "trainable_and_initial_logits": [
+        "original",
+        "swapped"
+      ],
+      "driver_sha256": "83f293baf4e4c91c93d72d0a4701dd454eaa40e151607425a17f7ac4e07ea0a8"
+    },
+    "standard": {
+      "dense_lr_control": 0.0024,
+      "lr": 0.0012,
+      "prefixes": [
+        32,
+        512
+      ],
+      "seeds": [
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58
+      ],
+      "total_updates": 1536,
+      "consecutive": 2,
+      "rewind_iterations": [],
+      "target": 0.95,
+      "driver_sha256": "4957008a69a62952dea4a9b0b8e2ba0ab9a9f64e19e68921eafaff66c48bc8ae",
+      "validation_interval": 64
+    },
+    "higher": {
+      "lr": 0.0024,
+      "prefixes": [
+        32,
+        512
+      ],
+      "seeds": [
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58
+      ],
+      "total_updates": 1536,
+      "consecutive": 2,
+      "rewind_iterations": [],
+      "target": 0.95,
+      "driver_sha256": "1ad0d6a5b89e392a5fb3cad50863c00fc6af81d72c90813f44ca166f1cf1c476",
+      "validation_interval": 64
+    },
+    "timed": {
+      "arm_order_seed_offset": 9831,
+      "decay_to": 0.0012,
+      "dense_higher": 0.0036,
+      "lr": 0.0024,
+      "prefixes": [
+        512
+      ],
+      "seeds": [
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72
+      ],
+      "total_updates": 1536,
+      "warmup_seed": 60,
+      "consecutive": 2,
+      "rewind_iterations": [],
+      "target": 0.96,
+      "driver_sha256": "23153d6602444c2931077cec203f73b048a0d38e1210df87dc87da22f202680b",
+      "validation_interval": 64
+    },
+    "factorial": {
+      "arm_order_seed_offset": 9831,
+      "decay_to": 0.0012,
+      "lr": 0.0024,
+      "prefixes": [
+        512
+      ],
+      "seeds": [
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84
+      ],
+      "total_updates": 1536,
+      "warmup_seed": 59,
+      "consecutive": 2,
+      "rewind_iterations": [],
+      "target": 0.96,
+      "driver_sha256": "80c3f32078464150205fed3ebf182c2d5767795d4c8056fc3d0498f53ccaa112",
+      "validation_interval": 64
+    }
+  }
+}

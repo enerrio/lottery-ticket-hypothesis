@@ -4,6 +4,10 @@ The research goal is to use winning tickets to reduce the cost of learning.
 Start a session by naming an ID, for example `Start EXP-001` or `Resume EXP-002`.
 Priority follows the table order. Keep IDs stable when priorities change.
 
+The [MNIST pilot results](research/mnist-early-tickets/README.md) give the
+starting evidence for these open questions, including matched predictions and
+the dense learning-rate schedule to beat.
+
 | Priority | ID | Experiment | Status | Handoff or results |
 | ---: | --- | --- | --- | --- |
 | 1 | [EXP-001](#exp-001) | Visualize ticket structure | Open | Start with a LeNet mask and a shuffled control. |
@@ -23,7 +27,7 @@ For speed comparisons, choose the validation target and budget before running.
 Pair initializations and minibatches where applicable. Report steps, elapsed time,
 missed targets and final accuracy against a tuned dense baseline. Count discovery,
 selection, extra model passes and any recompilation. Distinguish a mask's head
-start at rewind from its subsequent learning rate.
+start at rewind from how quickly it improves during retraining.
 
 ## EXP-001
 
@@ -32,7 +36,7 @@ masks from different experiments. Start with a layer-by-layer view of surviving
 connections, per-neuron fan-in and fan-out, and initial weight signs. Compare
 two masks at the same scale, including a shuffle that preserves layer counts.
 
-The [version 2 summary](scripts/evaluate.py) records counts but omits individual
+The [version 2 evaluator](scripts/evaluate.py) records counts but omits individual
 connections. Capture the actual mask used for training, along with layer paths,
 seed, step or round, and rewind point. Use a small hand-checked example to verify
 connectivity and reconcile totals with [the mask utilities](src/lth_jax/pruning/masks.py).
