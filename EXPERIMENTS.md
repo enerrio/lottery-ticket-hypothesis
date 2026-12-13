@@ -10,7 +10,7 @@ the dense learning-rate schedule to beat.
 
 | Priority | ID | Experiment | Status | Handoff or results |
 | ---: | --- | --- | --- | --- |
-| 1 | [EXP-001](#exp-001) | Visualize ticket structure | Open | Start with a LeNet mask and a shuffled control. |
+| 1 | [EXP-001](#exp-001) | Visualize ticket structure | In progress | Capture the trained LeNet mask and compare its connectivity with a layer-count-preserving shuffle. |
 | 2 | [EXP-002](#exp-002) | Learn to generate winning tickets across initializations | Open | Define the auxiliary network's inputs and split seeds before training. |
 | 3 | [EXP-003](#exp-003) | Generate neurons on demand | Open | Test one growth event against random growth. |
 | 4 | [EXP-004](#exp-004) | Turn winning tickets into an optimizer | Open | Compare selective updates with a dense learning-rate drop. |
