@@ -5,6 +5,7 @@ import numpy as np
 
 from lth_jax.analysis.tickets import load_ticket, save_ticket, shuffle
 from lth_jax.pruning.masks import count_nonzero
+from scripts.inspect_ticket import compare
 
 
 def test_hand_checked_ticket(tmp_path):
@@ -38,3 +39,11 @@ def test_hand_checked_ticket(tmp_path):
     assert control.edges.sum() == 3
     np.testing.assert_array_equal(control.signs, layer.signs)
     np.testing.assert_array_equal(control.biases, layer.biases)
+
+    path = tmp_path / "round_2.npz"
+    fig, report = compare(path, path, 0)
+    assert report["layers_a"] == report["layers_b"]
+    for trace in fig.data[:2]:
+        np.testing.assert_array_equal(trace.z, [[3, 0, 2], [1, 0, 0]])
+    _, report = compare(path, None, 8)
+    assert report["layers_b"]["layers[0]"] == control.measures()
