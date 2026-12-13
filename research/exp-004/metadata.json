@@ -1,0 +1,75 @@
+{
+  "train": {
+    "batch_size": 64,
+    "lr": 0.0024,
+    "data_dir": "data/raw/mnist",
+    "output_dir": "/Users/enerrio/projects/lottery-ticket/runs/exp-004-j0x7899z/baseline",
+    "seeds": [
+      201,
+      202,
+      203,
+      204,
+      205,
+      206,
+      207,
+      208
+    ],
+    "split_seed": 20261212,
+    "halve_after": 512,
+    "discovery": 128,
+    "updates": 1536
+  },
+  "evaluate": {
+    "output_dir": "/Users/enerrio/projects/lottery-ticket/runs/exp-004-j0x7899z/experiments",
+    "baseline_dir": "/Users/enerrio/projects/lottery-ticket/runs/exp-004-j0x7899z/baseline",
+    "methods": [
+      "dense",
+      "prune",
+      "raw",
+      "ticket",
+      "random",
+      "agreement"
+    ],
+    "seeds": [
+      201,
+      202,
+      203,
+      204,
+      205,
+      206,
+      207,
+      208
+    ],
+    "capture_masks": true,
+    "prune_fraction": 0.8,
+    "agreement_multiplier": 2,
+    "probes": 2,
+    "target": 0.96,
+    "interval": 64,
+    "consecutive": 2,
+    "warmup": 90
+  },
+  "python": "3.13.12",
+  "git": "f777c5767bf9bcee475fb508f58664d99bd1bd9d",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "backend": "cpu",
+  "packages": {
+    "jax": "0.12.1",
+    "jaxlib": "0.12.1",
+    "numpy": "2.5.5",
+    "equinox": "0.13.8",
+    "optax": "0.2.9",
+    "pyyaml": "6.0.4",
+    "beartype": "0.23.1",
+    "jaxtyping": "0.3.11"
+  },
+  "warmup_s": {
+    "dense": 0.4869868755340576,
+    "prune": 0.25976404175162315,
+    "raw": 0.19691750034689903,
+    "ticket": 0.2392322914674878,
+    "random": 0.11768270842730999,
+    "agreement": 0.17736358288675547
+  },
+  "warmup_steps": 256
+}
