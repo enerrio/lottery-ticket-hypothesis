@@ -1,0 +1,55 @@
+{
+  "train": {
+    "batch_size": 64,
+    "lr": 0.0024,
+    "data_dir": "data/raw/mnist",
+    "output_dir": "/Users/enerrio/projects/lottery-ticket/runs/exp-005-woqcetd5/baseline",
+    "seeds": [
+      301,
+      302,
+      303,
+      304,
+      305,
+      306,
+      307,
+      308,
+      309,
+      310,
+      311,
+      312,
+      313,
+      314,
+      315,
+      316
+    ],
+    "split_seed": 20261212,
+    "halve_after": 512,
+    "updates": 128
+  },
+  "evaluate": {
+    "output_dir": "/Users/enerrio/projects/lottery-ticket/runs/exp-005-woqcetd5/experiments",
+    "baseline_dir": "/Users/enerrio/projects/lottery-ticket/runs/exp-005-woqcetd5/baseline",
+    "discovery": 0,
+    "width": 50,
+    "candidates": 16,
+    "probes": 2,
+    "repeats": 5,
+    "warmup": 90,
+    "capture_masks": true
+  },
+  "python": "3.13.12",
+  "git": "7a24218891af1de3c30f3dcf72ed3d4be08afa0f",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "backend": "cpu",
+  "packages": {
+    "jax": "0.12.1",
+    "jaxlib": "0.12.1",
+    "numpy": "2.5.5",
+    "equinox": "0.13.8",
+    "optax": "0.2.9",
+    "pyyaml": "6.0.4",
+    "beartype": "0.23.1",
+    "jaxtyping": "0.3.11"
+  },
+  "warmup_s": 0.5240877503529191
+}
