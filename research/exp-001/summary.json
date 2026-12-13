@@ -1,0 +1,28 @@
+[
+  {
+    "schema_version": 2,
+    "baseline_accuracy": 0.9823,
+    "rewind_results": {
+      "0": {
+        "one_shot": [
+          {
+            "prune_fraction": 0.5,
+            "sparsity": 0.4990547991448183,
+            "ticket_accuracy": 0.9833,
+            "reinit_accuracy": null
+          }
+        ],
+        "iterative": []
+      }
+    },
+    "one_shot": [
+      {
+        "prune_fraction": 0.5,
+        "sparsity": 0.4990547991448183,
+        "ticket_accuracy": 0.9833,
+        "reinit_accuracy": null
+      }
+    ],
+    "iterative": []
+  }
+]

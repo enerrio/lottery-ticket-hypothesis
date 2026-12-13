@@ -1,0 +1,23 @@
+{
+  "revision": "5c79ec44c422257e2b389f5a09098ba18ec42324",
+  "dense_revision": "ffd9216be1e4afcb49897e793121507071112248",
+  "sha256": {
+    "model_init.eqx": "9da70676bcddcf0984883949fe77ba9f9fc2dc18581c66ce7b9d9d881c06953c",
+    "model_init_k0.eqx": "9da70676bcddcf0984883949fe77ba9f9fc2dc18581c66ce7b9d9d881c06953c",
+    "model_trained.eqx": "9cb1c4d20a44462a8f43a96bbc0ed150a591b5a8fea7679f669d64e68b76ad5e"
+  },
+  "seed": 42,
+  "shuffle_seed": 0,
+  "backend": "cpu",
+  "python": "3.13.12",
+  "packages": {
+    "jax": "0.12.1",
+    "jaxlib": "0.12.1",
+    "numpy": "2.5.5",
+    "optax": "0.2.9",
+    "equinox": "0.13.8",
+    "plotly": "7.2.0",
+    "matplotlib": "3.11.2",
+    "pyyaml": "6.0.4"
+  }
+}
