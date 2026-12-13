@@ -12,7 +12,12 @@ from lth_jax.models.convnet import ConvNet
 from lth_jax.models.mlp import MLP
 from lth_jax.pruning.one_shot import one_shot_prune, random_reinit_baseline
 from lth_jax.training.optim import build_optimizer
-from lth_jax.utils.io import load_checkpoint, save_checkpoint, save_metrics
+from lth_jax.utils.io import (
+    check_output_dir,
+    load_checkpoint,
+    save_checkpoint,
+    save_metrics,
+)
 
 
 def _model_factory(model_name, key):
@@ -29,6 +34,7 @@ def main():
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
 
+    check_output_dir(cfg["output_dir"])
     print(f"Config: {cfg}")
 
     key = jr.key(cfg["seed"])

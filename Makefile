@@ -35,7 +35,7 @@ run-experiments-mnist:
 	$(PYTHON) scripts/evaluate.py --config configs/experiments/evaluate.yaml
 
 run-plots-mnist:
-	$(PYTHON) scripts/make_plots.py --results-dir outputs/mnist/mlp/experiments --output-dir outputs/mnist/mlp/plots
+	$(PYTHON) scripts/make_plots.py --results-dir runs/mnist/mlp/experiments --output-dir runs/mnist/mlp/plots
 
 run-lth-mnist: run-mnist run-experiments-mnist run-plots-mnist
 
@@ -67,13 +67,13 @@ run-experiments-cifar10-conv6:
 
 # Plots
 run-plots-cifar10-conv2:
-	$(PYTHON) scripts/make_plots.py --results-dir outputs/cifar10/conv2/experiments --output-dir outputs/cifar10/conv2/plots
+	$(PYTHON) scripts/make_plots.py --results-dir runs/cifar10/conv2/experiments --output-dir runs/cifar10/conv2/plots
 
 run-plots-cifar10-conv4:
-	$(PYTHON) scripts/make_plots.py --results-dir outputs/cifar10/conv4/experiments --output-dir outputs/cifar10/conv4/plots
+	$(PYTHON) scripts/make_plots.py --results-dir runs/cifar10/conv4/experiments --output-dir runs/cifar10/conv4/plots
 
 run-plots-cifar10-conv6:
-	$(PYTHON) scripts/make_plots.py --results-dir outputs/cifar10/conv6/experiments --output-dir outputs/cifar10/conv6/plots
+	$(PYTHON) scripts/make_plots.py --results-dir runs/cifar10/conv6/experiments --output-dir runs/cifar10/conv6/plots
 
 # Full pipeline: train → experiment → plot
 run-lth-cifar10-conv2: run-cifar10-conv2 run-experiments-cifar10-conv2 run-plots-cifar10-conv2

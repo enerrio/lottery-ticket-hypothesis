@@ -7,6 +7,8 @@ from pathlib import Path
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from lth_jax.utils.io import check_output_dir
+
 
 def load_json(path: Path) -> dict | list:
     with open(path) as f:
@@ -83,7 +85,7 @@ def plot_accuracy_vs_sparsity(summary: dict, output_dir: Path) -> None:
             x=it_sparsities,
             y=it_accs,
             mode="lines+markers",
-            name="Iterative (winning ticket)",
+            name="Iterative pruning",
             marker=dict(size=10, symbol="diamond"),
             line=dict(color="green"),
         )
@@ -211,12 +213,15 @@ def plot_training_curves(summary: dict, experiment_dir: Path, output_dir: Path) 
         iter_dir = experiment_dir / "rewind_k0" / "iterative"
 
     if iter_dir.exists():
-        round_files = sorted(iter_dir.glob("round_*_metrics.json"))
+        round_files = {
+            int(path.stem.split("_")[1]): path
+            for path in iter_dir.glob("round_*_metrics.json")
+        }
         if round_files:
-            last_round = load_json(round_files[-1])
-            total_rounds = len(round_files)
+            last_number = max(round_files)
+            last_round = load_json(round_files[last_number])
             epochs = [r["epoch"] for r in last_round]
-            trace_name = f"Iterative (round {total_rounds}/{total_rounds})"
+            trace_name = f"Iterative (round {last_number})"
             fig.add_trace(
                 go.Scatter(
                     x=epochs,
@@ -274,7 +279,7 @@ def plot_rewind_comparison(summary: dict, output_dir: Path) -> None:
     """Compare iterative pruning accuracy across rewind checkpoints (k values).
 
     For each k value, plots accuracy vs sparsity from iterative pruning.
-    This is the key plot for evaluating learning rate rewinding.
+    This is the key plot for evaluating weight rewinding.
     """
     rewind_results = summary.get("rewind_results", {})
     if len(rewind_results) < 2:
@@ -320,7 +325,7 @@ def plot_rewind_comparison(summary: dict, output_dir: Path) -> None:
 
     fig.update_layout(
         title=dict(
-            text="Learning Rate Rewinding: Iterative Pruning by Rewind Point",
+            text="Weight Rewinding — Iterative Pruning by Rewind Point",
             x=0.5,
         ),
         xaxis_title="Sparsity (%)",
@@ -388,7 +393,7 @@ def plot_rewind_one_shot_comparison(summary: dict, output_dir: Path) -> None:
 
     fig.update_layout(
         title=dict(
-            text="Learning Rate Rewinding: One-Shot Pruning by Rewind Point",
+            text="Weight Rewinding — One-Shot Pruning by Rewind Point",
             x=0.5,
         ),
         xaxis_title="Sparsity (%)",
@@ -473,8 +478,6 @@ def plot_data_efficiency(summary: dict, output_dir: Path) -> None:
 def plot_mask_similarity(summary: dict, output_dir: Path) -> None:
     """Weight magnitude rank correlation across iterative pruning rounds.
 
-    Shows whether the same weights consistently end up as least important
-    across rounds. High correlation = stable structure = early-bird ticket.
     Round 1 has no data (no previous round to compare to).
     Uses k=0 iterative results.
     """
@@ -535,7 +538,7 @@ def plot_mask_similarity(summary: dict, output_dir: Path) -> None:
         "magenta",
     ]
     for i, layer_key in enumerate(weight_keys):
-        corrs = [r["mask_similarity"][layer_key] for r in rounds_with_data]
+        corrs = [r["mask_similarity"].get(layer_key) for r in rounds_with_data]
         color = colors[i % len(colors)]
         fig.add_trace(
             go.Scatter(
@@ -552,7 +555,7 @@ def plot_mask_similarity(summary: dict, output_dir: Path) -> None:
 
     fig.update_layout(
         title=dict(
-            text="Early-Bird Detection: Weight Rank Stability Across Pruning Rounds",
+            text="Weight Rank Stability Across Pruning Rounds",
             x=0.5,
         ),
         template="plotly_white",
@@ -572,28 +575,29 @@ def main():
     parser.add_argument(
         "--results-dir",
         type=str,
-        default="outputs/experiments",
+        default="runs/mnist/mlp/experiments",
         help="Directory with experiment results (containing summary.json)",
     )
     parser.add_argument(
         "--output-dir",
         type=str,
-        default="outputs/plots",
+        default="runs/mnist/mlp/plots",
     )
     args = parser.parse_args()
 
     results_dir = Path(args.results_dir)
     output_dir = Path(args.output_dir)
+    check_output_dir(output_dir)
 
     summary_path = results_dir / "summary.json"
     if not summary_path.exists():
-        print(f"No summary.json found at {summary_path}")
-        print("Run scripts/evaluate.py first.")
-        return
+        parser.error(f"No summary at {summary_path}. Run scripts/evaluate.py first.")
 
     summary_data = load_json(summary_path)
     # summary.json is a list with one dict
     summary = summary_data[0] if isinstance(summary_data, list) else summary_data
+    if summary.get("schema_version") != 2:
+        parser.error("Expected a v2 summary. Use blog-v1 for archived experiments.")
 
     plot_accuracy_vs_sparsity(summary, output_dir)
     plot_training_curves(summary, results_dir, output_dir)

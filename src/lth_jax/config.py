@@ -11,7 +11,7 @@ class Config:
     batch_size: int = 64
     lr: float = 1.2e-3
     data_dir: str = "data/raw/mnist"
-    output_dir: str = "outputs/mnist/mlp/baseline"
+    output_dir: str = "runs/mnist/mlp/baseline"
     model: str = "mlp"
     optimizer: str = "adam"
     momentum: float = 0.9

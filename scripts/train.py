@@ -11,7 +11,7 @@ from lth_jax.models.convnet import ConvNet
 from lth_jax.models.mlp import MLP
 from lth_jax.training.loops import train
 from lth_jax.training.optim import create_optimizer_from_config
-from lth_jax.utils.io import save_checkpoint, save_metrics
+from lth_jax.utils.io import check_output_dir, save_checkpoint, save_metrics
 
 
 def _load_data(cfg: Config) -> dict:
@@ -34,6 +34,7 @@ def main():
     args = parser.parse_args()
 
     cfg = Config.from_yaml(args.config)
+    check_output_dir(cfg.output_dir)
     print(f"Config: {cfg}")
 
     key = jr.key(cfg.seed)

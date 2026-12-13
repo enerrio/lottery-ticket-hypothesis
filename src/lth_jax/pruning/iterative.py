@@ -28,14 +28,10 @@ def iterative_prune(
 ) -> list[dict[str, Any]]:
     """Iterative magnitude pruning (the LTH loop).
 
-    Each round:
-      1. Train the current (masked) model to completion
-      2. Prune `prune_fraction` of remaining weights by magnitude
-      3. Rewind to θ_0 with the cumulative mask applied
-      4. Record accuracy at this sparsity level
-
-    Also tracks weight magnitude rank correlation between consecutive rounds
-    to detect early-bird tickets (structural stability).
+    Round one trains the dense model. Each result describes the mask used
+    during that round, including its accuracy and weight rank correlation
+    with the preceding round. Between rounds, prune the trained model and
+    rewind the survivors to the supplied checkpoint.
 
     Returns a list of per-round result dicts.
     """
@@ -76,15 +72,10 @@ def iterative_prune(
         prev_trained_model = trained_model
         prev_mask = mask
 
-        # Prune by magnitude on trained weights
-        mask = magnitude_prune(trained_model, mask, prune_fraction)
         active, total, sparsity = count_nonzero(mask)
-
-        # Rewind to θ_0 with updated mask
-        model = rewind(trained_model, initial_params, mask)
-
         test_acc = history[-1]["test_accuracy"]
-        corr_str = f"{rank_corr['overall']:.4f}" if rank_corr else "n/a"
+        overall = rank_corr["overall"] if rank_corr else None
+        corr_str = f"{overall:.4f}" if overall is not None else "n/a"
         print(
             f"Round {round_idx + 1}/{rounds} | "
             f"{active:,}/{total:,} params ({sparsity * 100:.1f}% sparse) | "
@@ -103,5 +94,9 @@ def iterative_prune(
                 "mask_similarity": rank_corr,
             }
         )
+
+        if round_idx + 1 < rounds:
+            mask = magnitude_prune(trained_model, mask, prune_fraction)
+            model = rewind(trained_model, initial_params, mask)
 
     return results

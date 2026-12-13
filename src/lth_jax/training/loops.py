@@ -10,7 +10,6 @@ from jaxtyping import Array, Float, Int, Scalar
 from lth_jax.data import batches
 from lth_jax.pruning.masks import apply_mask
 from lth_jax.training.losses import loss_fn
-from lth_jax.training.metrics import accuracy
 
 M = TypeVar("M", bound=eqx.Module)
 
@@ -28,15 +27,14 @@ class Checkpoint:
 
 
 @eqx.filter_jit
-@eqx.debug.assert_max_traces(max_traces=2)
 def train_step(
-    model: eqx.Module,
+    model: M,
     optimizer: optax.GradientTransformation,
     opt_state: optax.OptState,
     x: Float[Array, "batch ..."],
     y: Int[Array, " batch"],
     mask: eqx.Module | None = None,
-) -> tuple[eqx.Module, optax.OptState, Scalar, Scalar]:
+) -> tuple[M, optax.OptState, Scalar, Scalar]:
     """Single training step: forward, loss, grads, update."""
     loss, grads = loss_fn(model, x, y)
     grad_norm = optax.tree_utils.tree_norm(grads)
@@ -55,10 +53,10 @@ def _eval_batch(
     x: Float[Array, "batch ..."],
     y: Int[Array, " batch"],
 ) -> tuple[Scalar, Scalar]:
-    """Compute loss and accuracy for a single batch (JIT-compiled)."""
+    """Return summed loss and the count of correct predictions."""
     logits = jax.vmap(model)(x)
     batch_loss = optax.softmax_cross_entropy_with_integer_labels(logits, y)
-    return jnp.mean(batch_loss), accuracy(logits, y)
+    return jnp.sum(batch_loss), jnp.sum(jnp.argmax(logits, axis=-1) == y)
 
 
 def evaluate(
@@ -70,21 +68,21 @@ def evaluate(
     """Compute loss and accuracy over a full dataset."""
     model = eqx.nn.inference_mode(model)
     n = x.shape[0]
+    if n == 0 or y.shape[0] != n or batch_size <= 0:
+        raise ValueError("Expected nonempty paired data and a positive batch size")
     total_loss = jnp.float32(0.0)
-    total_acc = jnp.float32(0.0)
-    num_batches = 0
+    total_correct = jnp.int32(0)
 
     for start in range(0, n, batch_size):
         end = min(start + batch_size, n)
         xb, yb = x[start:end], y[start:end]
-        batch_loss, batch_acc = _eval_batch(model, xb, yb)
+        batch_loss, correct = _eval_batch(model, xb, yb)
         total_loss = total_loss + batch_loss
-        total_acc = total_acc + batch_acc
-        num_batches += 1
+        total_correct = total_correct + correct
 
     return {
-        "loss": float(total_loss) / num_batches,
-        "accuracy": float(total_acc) / num_batches,
+        "loss": float(total_loss) / n,
+        "accuracy": int(total_correct) / n,
     }
 
 
@@ -114,7 +112,7 @@ def train(
     checkpoints is a dict mapping iteration number to a Checkpoint containing
     the model params and (for k > 0) optimizer state at that point:
       - k=0: θ_0 (initial params before any training), opt_state=None
-      - k>0: params and opt_state snapshotted at iteration k (for LR rewinding)
+      - k>0: params and opt_state snapshotted at iteration k
 
     If rewind_iterations is None or empty, defaults to [0] (classic θ_0 only).
     """
@@ -132,7 +130,12 @@ def train(
     x_train, y_train = train_data
     x_test, y_test = test_data
     n_train = x_train.shape[0]
+    if not 0 < batch_size <= n_train or epochs < 1:
+        raise ValueError("Training requires at least one epoch and one full batch")
     steps_per_epoch = n_train // batch_size
+    total_steps = steps_per_epoch * epochs
+    if any(k < 0 or k > total_steps for k in pending_k):
+        raise ValueError(f"Rewind iterations must be between 0 and {total_steps}")
 
     history: list[dict[str, Any]] = []
     batch_gen = batches(x_train, y_train, batch_size, key)
@@ -180,13 +183,6 @@ def train(
             f"grad_norm: {avg_grad_norm:.4f} | "
             f"test_loss: {test_metrics['loss']:.4f} | "
             f"test_acc: {test_metrics['accuracy']:.4f}"
-        )
-
-    if pending_k:
-        total_steps = steps_per_epoch * epochs
-        print(
-            f"  [warning: rewind iterations {sorted(pending_k)} exceed "
-            f"total training steps ({total_steps}), skipped]"
         )
 
     return model, history, checkpoints

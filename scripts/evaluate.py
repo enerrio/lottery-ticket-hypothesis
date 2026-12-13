@@ -1,12 +1,11 @@
 """Run one-shot and iterative pruning experiments and save results.
 
-Supports multiple rewind checkpoints (k values) for learning rate rewinding
+Supports multiple rewind checkpoints (k values) for weight rewinding
 comparisons. For each k, runs the full pruning suite and saves results to
 a separate subdirectory.
 """
 
 import argparse
-import json
 import time
 from functools import partial
 from pathlib import Path
@@ -27,9 +26,9 @@ from lth_jax.pruning.magnitude import magnitude_prune
 from lth_jax.pruning.masks import count_nonzero, create_full_mask
 from lth_jax.pruning.one_shot import one_shot_prune, random_reinit_baseline
 from lth_jax.pruning.rewind import rewind
-from lth_jax.training.loops import train
+from lth_jax.training.loops import evaluate, train
 from lth_jax.training.optim import build_optimizer, init_opt_state
-from lth_jax.utils.io import load_checkpoint, save_metrics
+from lth_jax.utils.io import check_output_dir, load_checkpoint, save_metrics
 
 
 def _model_factory(model_name: str, key: jax.Array) -> eqx.Module:
@@ -307,6 +306,19 @@ def run_data_efficiency(
     return results
 
 
+def _rewind_paths(baseline_dir: Path, iterations: list[int]) -> dict[int, Path]:
+    """Check all requested checkpoints before starting any pruning runs."""
+    paths = {}
+    for k in dict.fromkeys([0, *iterations]):
+        path = baseline_dir / f"model_init_k{k}.eqx"
+        if k == 0 and not path.is_file():
+            path = baseline_dir / "model_init.eqx"
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing rewind checkpoint for k={k} at {path}")
+        paths[k] = path
+    return paths
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=str, required=True)
@@ -315,6 +327,10 @@ def main():
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
 
+    output_dir = Path(cfg["output_dir"])
+    check_output_dir(output_dir)
+    baseline_dir = Path(cfg["baseline_dir"])
+    checkpoints = _rewind_paths(baseline_dir, cfg.get("rewind_iterations", [0]))
     print(f"Config: {cfg}")
     key = jr.key(cfg["seed"])
 
@@ -325,17 +341,13 @@ def main():
 
     # Load baseline
     model_name = cfg.get("model", "mlp")
-    baseline_dir = Path(cfg["baseline_dir"])
     skeleton = _model_factory(model_name, jr.key(0))
     trained_model = load_checkpoint(baseline_dir / "model_trained.eqx", skeleton)
 
-    # Load baseline accuracy
-    with open(baseline_dir / "metrics.json") as f:
-        baseline_metrics = json.load(f)
-    baseline_acc = baseline_metrics[-1]["test_accuracy"]
+    # Score the dense checkpoint with the same metric as the sparse runs,
+    # even when using weights saved with the historical batch averaging.
+    baseline_acc = evaluate(trained_model, *test_data)["accuracy"]
     print(f"Dense baseline accuracy: {baseline_acc:.4f}")
-
-    output_dir = Path(cfg["output_dir"])
 
     # Build the optimizer once so all runs share the same JIT-compiled train_step
     optimizer = build_optimizer(
@@ -345,29 +357,14 @@ def main():
         weight_decay=cfg.get("weight_decay", 0.0),
     )
 
-    # Determine rewind k values
-    rewind_iterations = cfg.get("rewind_iterations", [0])
-    if 0 not in rewind_iterations:
-        rewind_iterations = [0, *rewind_iterations]
-
     # Run experiments for each k
     all_k_results: dict[int, dict] = {}
-    full_history_k = set(cfg.get("full_history_rewind_iterations", rewind_iterations))
+    full_history_k = set(cfg.get("full_history_rewind_iterations", checkpoints))
     random_reinit_k = set(cfg.get("random_reinit_rewind_iterations", [0]))
     sparse_eval_every_epochs = cfg.get("sparse_eval_every_epochs", cfg["epochs"])
 
-    for k in rewind_iterations:
+    for k, k_path in checkpoints.items():
         key, k_key = jr.split(key)
-
-        # Load the checkpoint for this k value
-        k_path = baseline_dir / f"model_init_k{k}.eqx"
-        if not k_path.exists():
-            # Fall back to model_init.eqx for k=0
-            if k == 0:
-                k_path = baseline_dir / "model_init.eqx"
-            else:
-                print(f"  [skipping k={k}: {k_path} not found]")
-                continue
 
         initial_params = load_checkpoint(k_path, skeleton)
         keep_full_history = k in full_history_k
@@ -406,10 +403,7 @@ def main():
     data_efficiency_results = []
     if cfg.get("data_fractions") and cfg.get("data_efficiency_sparsities"):
         # Use θ_0 for data efficiency experiments
-        k0_path = baseline_dir / "model_init_k0.eqx"
-        if not k0_path.exists():
-            k0_path = baseline_dir / "model_init.eqx"
-        initial_params_k0 = load_checkpoint(k0_path, skeleton)
+        initial_params_k0 = load_checkpoint(checkpoints[0], skeleton)
 
         key, de_key = jr.split(key)
         data_efficiency_results = run_data_efficiency(
@@ -423,7 +417,8 @@ def main():
         )
 
     # Build combined summary
-    summary = {
+    summary: dict = {
+        "schema_version": 2,
         "baseline_accuracy": baseline_acc,
         "rewind_results": {},
     }
@@ -441,6 +436,8 @@ def main():
             "iterative": [
                 {
                     "round": r["round"],
+                    "active": r["active"],
+                    "total": r["total"],
                     "sparsity": r["sparsity"],
                     "test_accuracy": r["test_accuracy"],
                     "mask_similarity": r.get("mask_similarity"),

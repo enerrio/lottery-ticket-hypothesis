@@ -1,8 +1,10 @@
+import equinox as eqx
 import jax.numpy as jnp
 import jax.random as jr
 import pytest
 
 from lth_jax.models.mlp import MLP
+from lth_jax.pruning.masks import create_full_mask
 from lth_jax.training.loops import evaluate, train, train_step
 from lth_jax.training.optim import build_optimizer, init_opt_state
 
@@ -140,3 +142,27 @@ def test_train_can_skip_intermediate_evals(optimizer):
     )
 
     assert [record["epoch"] for record in history] == [2, 4, 5]
+
+
+def test_evaluate_weights_partial_batch_by_example():
+    model = MLP(key=jr.key(0))
+    x = jnp.zeros((5, 784))
+    predicted = jnp.argmax(model(x[0]))
+    y = jnp.full(5, predicted).at[-1].set((predicted + 1) % 10)
+    full = evaluate(model, x, y, batch_size=5)
+    uneven = evaluate(model, x, y, batch_size=4)
+    assert uneven["accuracy"] == 4 / 5
+    assert uneven["loss"] == pytest.approx(full["loss"])
+
+
+def test_mask_enforced_across_training_shapes(optimizer):
+    model = MLP(key=jr.key(0))
+    mask = create_full_mask(model)
+    mask = eqx.tree_at(
+        lambda m: m.layers[0].weight, mask, mask.layers[0].weight.at[:, 0].set(0)
+    )
+    state = init_opt_state(optimizer, model)
+    for size in (4, 8, 16):
+        x, y = _make_fake_data(jr.key(size), n=size)
+        model, state, _, _ = train_step(model, optimizer, state, x, y, mask)
+        assert jnp.all(model.layers[0].weight[:, 0] == 0)

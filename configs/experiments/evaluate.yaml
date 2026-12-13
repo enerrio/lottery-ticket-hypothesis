@@ -7,8 +7,8 @@ model: mlp
 
 # Paths
 data_dir: data/raw/mnist
-output_dir: outputs/mnist/mlp/experiments
-baseline_dir: outputs/mnist/mlp/baseline
+output_dir: runs/mnist/mlp/experiments
+baseline_dir: runs/mnist/mlp/baseline
 
 # One-shot pruning
 prune_fractions: [0.2, 0.5, 0.8]
@@ -17,7 +17,7 @@ prune_fractions: [0.2, 0.5, 0.8]
 rounds: 12
 prune_fraction: 0.2
 
-# Learning rate rewinding
+# Weight rewinding
 rewind_iterations: [0]
 
 # Data efficiency

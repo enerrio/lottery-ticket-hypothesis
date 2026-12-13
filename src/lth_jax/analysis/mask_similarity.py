@@ -1,38 +1,8 @@
-"""Mask stability analysis for early-bird ticket detection.
-
-Tracks whether weight magnitude rankings stabilize across iterative pruning
-rounds. High rank correlation between rounds means the same weights keep
-ending up as least important — the winning ticket structure is determined early.
-"""
+"""Weight magnitude rank stability across completed pruning rounds."""
 
 import equinox as eqx
 import jax
 import numpy as np
-
-
-def _extract_active_magnitudes(
-    model: eqx.Module, mask: eqx.Module
-) -> tuple[np.ndarray, np.ndarray]:
-    """Extract absolute weight magnitudes for active (mask=1) weights.
-
-    Returns (magnitudes, global_indices) as numpy arrays.
-    """
-    model_leaves = [l for l in jax.tree.leaves(model) if eqx.is_array(l)]
-    mask_leaves = [l for l in jax.tree.leaves(mask) if eqx.is_array(l)]
-
-    magnitudes = []
-    indices = []
-    offset = 0
-
-    for w, m in zip(model_leaves, mask_leaves):
-        w_flat = np.asarray(w.flatten())
-        m_flat = np.asarray(m.flatten())
-        active = m_flat == 1
-        magnitudes.append(np.abs(w_flat[active]))
-        indices.append(np.where(active)[0] + offset)
-        offset += len(w_flat)
-
-    return np.concatenate(magnitudes), np.concatenate(indices)
 
 
 def weight_rank_correlation(
@@ -40,69 +10,51 @@ def weight_rank_correlation(
     mask_a: eqx.Module,
     model_b: eqx.Module,
     mask_b: eqx.Module,
-) -> dict[str, float]:
-    """Spearman rank correlation of weight magnitudes between two rounds.
+) -> dict[str, float | None]:
+    """Compare absolute weights active in both rounds, by path and pooled.
 
-    Computes correlation only over weights that are active in BOTH masks
-    (the common surviving set). High correlation means the relative importance
-    ordering is stable — the winning ticket structure is consistent.
-
-    Also computes per-layer correlations for weight arrays (ndim >= 2).
+    Equinox Conv2d biases have three dimensions, so identify weights by their
+    field name. Undefined correlations are represented as JSON null.
     """
-    model_leaves_a = [l for l in jax.tree.leaves(model_a) if eqx.is_array(l)]
-    mask_leaves_a = [l for l in jax.tree.leaves(mask_a) if eqx.is_array(l)]
-    model_leaves_b = [l for l in jax.tree.leaves(model_b) if eqx.is_array(l)]
-    mask_leaves_b = [l for l in jax.tree.leaves(mask_b) if eqx.is_array(l)]
+    structure = jax.tree.structure(model_a)
+    if any(jax.tree.structure(t) != structure for t in (mask_a, model_b, mask_b)):
+        raise ValueError("Both models and masks must have matching structures")
 
     all_mags_a = []
     all_mags_b = []
-    per_layer: dict[str, float] = {}
-
-    for i, (wa, ma, wb, mb) in enumerate(
-        zip(model_leaves_a, mask_leaves_a, model_leaves_b, mask_leaves_b)
+    per_layer = {}
+    for (path, wa), ma, wb, mb in zip(
+        jax.tree.leaves_with_path(model_a),
+        jax.tree.leaves(mask_a),
+        jax.tree.leaves(model_b),
+        jax.tree.leaves(mask_b),
+        strict=True,
     ):
-        wa_flat = np.asarray(wa.flatten())
-        ma_flat = np.asarray(ma.flatten())
-        wb_flat = np.asarray(wb.flatten())
-        mb_flat = np.asarray(mb.flatten())
-
-        # Weights active in both rounds
-        common = (ma_flat == 1) & (mb_flat == 1)
-        if np.sum(common) < 2:
+        if not path or path[-1] != jax.tree_util.GetAttrKey("weight"):
             continue
-
-        mags_a = np.abs(wa_flat[common])
-        mags_b = np.abs(wb_flat[common])
+        common = (np.asarray(ma) == 1) & (np.asarray(mb) == 1)
+        mags_a = np.abs(np.asarray(wa)[common])
+        mags_b = np.abs(np.asarray(wb)[common])
         all_mags_a.append(mags_a)
         all_mags_b.append(mags_b)
+        name = jax.tree_util.keystr(path).lstrip(".")
+        per_layer[name] = _spearman(mags_a, mags_b)
 
-        # Per-layer (weights only)
-        if wa.ndim >= 2:
-            suffix = "weight"
-            key = f"layer_{i}_{suffix}"
-            per_layer[key] = _spearman(mags_a, mags_b)
-
-    if not all_mags_a:
-        return {"overall": 0.0}
-
-    overall = _spearman(np.concatenate(all_mags_a), np.concatenate(all_mags_b))
+    overall = None
+    if all_mags_a:
+        overall = _spearman(np.concatenate(all_mags_a), np.concatenate(all_mags_b))
     return {"overall": overall, **per_layer}
 
 
-def _spearman(a: np.ndarray, b: np.ndarray) -> float:
-    """Spearman rank correlation between two arrays."""
-    if len(a) < 2:
-        return 0.0
-    rank_a = _rank(a)
-    rank_b = _rank(b)
-    d = rank_a - rank_b
-    n = len(a)
-    return float(1 - 6 * np.sum(d**2) / (n * (n**2 - 1)))
+def _spearman(a: np.ndarray, b: np.ndarray) -> float | None:
+    """Pearson correlation of average ranks, including ties."""
+    if len(a) < 2 or np.ptp(a) == 0 or np.ptp(b) == 0:
+        return None
+    return float(np.corrcoef(_rank(a), _rank(b))[0, 1])
 
 
 def _rank(x: np.ndarray) -> np.ndarray:
-    """Rank values (average rank for ties)."""
-    order = np.argsort(x)
-    ranks = np.empty_like(order, dtype=float)
-    ranks[order] = np.arange(len(x), dtype=float)
-    return ranks
+    """Assign each group of equal values the midpoint of its sorted positions."""
+    _, inverse, counts = np.unique(x, return_inverse=True, return_counts=True)
+    midpoints = counts.cumsum() - (counts + 1) / 2
+    return midpoints[inverse]

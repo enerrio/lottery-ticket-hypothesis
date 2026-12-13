@@ -3,6 +3,6 @@ epochs: 20
 batch_size: 64
 lr: 1.2e-3
 data_dir: data/raw/mnist
-output_dir: outputs/mnist/mlp/one_shot
-baseline_dir: outputs/mnist/mlp/baseline
+output_dir: runs/mnist/mlp/one_shot
+baseline_dir: runs/mnist/mlp/baseline
 prune_fractions: [0.2, 0.5, 0.8]

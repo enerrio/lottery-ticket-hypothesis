@@ -7,6 +7,13 @@ import equinox as eqx
 M = TypeVar("M", bound=eqx.Module)
 
 
+def check_output_dir(path: str | Path) -> None:
+    """Prevent old configs from overwriting the published experiment archive."""
+    archive = Path(__file__).resolve().parents[3] / "outputs"
+    if Path(path).resolve().is_relative_to(archive.resolve()):
+        raise ValueError("outputs/ holds the blog-v1 archive. Write new runs in runs/.")
+
+
 def save_checkpoint(path: str | Path, model: eqx.Module) -> None:
     """Save model parameters to disk."""
     path = Path(path)

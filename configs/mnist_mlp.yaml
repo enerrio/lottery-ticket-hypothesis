@@ -3,4 +3,4 @@ epochs: 20
 batch_size: 64
 lr: 1.2e-3
 data_dir: data/raw/mnist
-output_dir: outputs/mnist/mlp/baseline
+output_dir: runs/mnist/mlp/baseline
