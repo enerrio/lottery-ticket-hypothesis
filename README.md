@@ -6,6 +6,8 @@ Implementation of the [Lottery Ticket Hypothesis](https://arxiv.org/abs/1803.036
 
 This project studies magnitude pruning, weight rewinding, subset retraining and weight rank stability on MNIST and CIFAR-10.
 
+See the [experiment tracker](EXPERIMENTS.md) for research priorities, open work and results.
+
 **Blog post:** [The Lottery Ticket Hypothesis](https://enerrio.bearblog.dev/lotto) - covers the theory, reproduction results, and original experiments.
 
 ## MNIST research baseline

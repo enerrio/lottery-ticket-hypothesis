@@ -6,6 +6,21 @@ matches or beats the dense model's test accuracy within the same training budget
 when trained from its original initialization. The random reinitialization
 control keeps the mask and draws fresh weights.
 
+## Research sessions and commits
+
+- Check [EXPERIMENTS.md](EXPERIMENTS.md) for open work and handoff notes at
+  the start of a research session. Follow the user's chosen experiment. If
+  asked for the next one, take the highest-priority open item. Leave the
+  others for separate sessions unless the user asks for more.
+- Work on the `research` branch for new experiments. Update the tracker when
+  starting, pausing or finishing work. Record the next concrete step or link
+  the results, including negative or inconclusive findings.
+- Commit changes regularly at meaningful milestones. Commit tested code and
+  configs before long runs so their Git revision is reproducible. After
+  verifying results, commit a concise write-up, run metadata and compact
+  measurements with the tracker update. Include the experiment ID in related
+  commits. Keep raw runs, datasets, checkpoints and unrelated edits local.
+
 ## Preserve the published baseline
 
 - Tag `blog-v1` marks commit `e7d54c82798e38ee5f8460db023b2157a8ce44de`.
