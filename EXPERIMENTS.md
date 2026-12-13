@@ -14,7 +14,7 @@ the dense learning-rate schedule to beat.
 | 2 | [EXP-002](#exp-002) | Learn to generate winning tickets across initializations | Done | [MNIST results](research/exp-002/README.md) · Generated masks trailed dense on all eight seeds. No time savings. |
 | 3 | [EXP-003](#exp-003) | Generate neurons on demand | Done | [MNIST results](research/exp-003/README.md) · Agreement beat random on early accuracy in 4/8 pairs and took longer at the median. Stop after one event. |
 | 4 | [EXP-004](#exp-004) | Turn winning tickets into an optimizer | Done | [MNIST results](research/exp-004/README.md) · Matched tickets beat random in 8/8 pairs but took 286 ms versus 242 ms for dense. Agreement left crossing steps unchanged. |
-| 5 | [EXP-005](#exp-005) | Select subnetworks by their ability to learn | Open | Check whether a one-step score predicts later learning. |
+| 5 | [EXP-005](#exp-005) | Select subnetworks by their ability to learn | In progress | Test one-step transfer against 128 updates on MNIST. |
 
 ## Session handoff
 
