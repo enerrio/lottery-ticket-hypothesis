@@ -11,7 +11,7 @@ the dense learning-rate schedule to beat.
 | Priority | ID | Experiment | Status | Handoff or results |
 | ---: | --- | --- | --- | --- |
 | 1 | [EXP-001](#exp-001) | Visualize ticket structure | Done | [Inspector and LeNet results](research/exp-001/README.md) · 74 disconnected input pixels versus zero after shuffling. |
-| 2 | [EXP-002](#exp-002) | Learn to generate winning tickets across initializations | In progress | [MNIST protocol](research/exp-002/README.md) · Implement and test the scorer, then run the paired comparison. |
+| 2 | [EXP-002](#exp-002) | Learn to generate winning tickets across initializations | Done | [MNIST results](research/exp-002/README.md) · Generated masks trailed dense on all eight seeds. No time savings. |
 | 3 | [EXP-003](#exp-003) | Generate neurons on demand | Open | Test one growth event against random growth. |
 | 4 | [EXP-004](#exp-004) | Turn winning tickets into an optimizer | Open | Compare selective updates with a dense learning-rate drop. |
 | 5 | [EXP-005](#exp-005) | Select subnetworks by their ability to learn | Open | Check whether a one-step score predicts later learning. |

@@ -1,0 +1,60 @@
+{
+  "train": {
+    "batch_size": 64,
+    "lr": 0.0024,
+    "data_dir": "data/raw/mnist",
+    "output_dir": "runs/exp-002-g0rl4bdd/baseline",
+    "seeds": [
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108
+    ],
+    "split_seed": 20261212,
+    "halve_after": 512,
+    "discovery": 128,
+    "updates": 1536
+  },
+  "evaluate": {
+    "output_dir": "runs/exp-002-g0rl4bdd/experiments",
+    "baseline_dir": "runs/exp-002-g0rl4bdd/baseline",
+    "capture_masks": true,
+    "seeds": [
+      201,
+      202,
+      203,
+      204,
+      205,
+      206,
+      207,
+      208
+    ],
+    "fresh_offset": 100,
+    "prune_fraction": 0.8,
+    "target": 0.96,
+    "interval": 64,
+    "consecutive": 2,
+    "warmup": 90
+  },
+  "python": "3.13.12",
+  "git": "f63d955f6968249e18bfb6a254e2d9cec3d5b019",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "backend": "cpu",
+  "packages": {
+    "jax": "0.12.1",
+    "jaxlib": "0.12.1",
+    "numpy": "2.5.5",
+    "equinox": "0.13.8",
+    "optax": "0.2.9",
+    "pyyaml": "6.0.4",
+    "beartype": "0.23.1",
+    "jaxtyping": "0.3.11"
+  },
+  "teachers_s": 0.8470090003684163,
+  "fit_s": 0.760302540846169,
+  "warmup_s": 0.8040969585999846
+}
