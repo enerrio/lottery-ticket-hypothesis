@@ -69,6 +69,24 @@ Run commands from the repository root. Place raw or gzipped MNIST IDX files in
    summary (schema version 2) and histories. Use `blog-v1` for the archived
    schema. Run each Python script with `.venv/bin/python`.
 
+## Capture masks routinely and inspect them selectively
+
+- For new pruning runs, set `capture_masks: true` in the run's evaluation
+  YAML. The evaluator saves the mask used for each one-shot ticket and
+  iterative round under `experiments/rewind_k*/masks/*.npz`. For custom
+  experiments, save the masks used at meaningful milestones. Reserve
+  per-step capture for questions about how connectivity changes over time.
+- Summarize fan-in, fan-out, disconnected units and initial sign balance
+  with `Layer.measures()` in [tickets.py](src/lth_jax/analysis/tickets.py).
+  Count biases separately. Keep snapshots local unless they support a
+  published result or a reusable example.
+- Use the [EXP-001 inspector](research/exp-001/README.md) to investigate
+  unexpected results or compare methods. Run
+  `.venv/bin/python scripts/inspect_ticket.py MASK.npz --output-dir RUN/plots`
+  for a shuffle that preserves each layer's edge count. Add
+  `--compare OTHER.npz` to compare compatible masks instead. Treat visual
+  patterns as hypotheses and test their effect on learning with controls.
+
 ## Implementation conventions
 
 - Code lives in `src/lth_jax/`. Equinox modules accept one example. Use

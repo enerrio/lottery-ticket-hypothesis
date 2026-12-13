@@ -29,6 +29,10 @@ missed targets and final accuracy against a tuned dense baseline. Count discover
 selection, extra model passes and any recompilation. Distinguish a mask's head
 start at rewind from how quickly it improves during retraining.
 
+For experiments with masks, follow the [capture guidance](AGENTS.md#capture-masks-routinely-and-inspect-them-selectively)
+at run setup. Saved masks let you [compare connectivity](research/exp-001/README.md)
+against another run or a matched shuffle without retraining.
+
 ## EXP-001
 
 **Visualize ticket structure.** Build a reusable exploratory tool that can inspect
@@ -36,8 +40,8 @@ masks from different experiments. Start with a layer-by-layer view of surviving
 connections, per-neuron fan-in and fan-out, and initial weight signs. Compare
 two masks at the same scale, including a shuffle that preserves layer counts.
 
-The [version 2 evaluator](scripts/evaluate.py) records counts but omits individual
-connections. Capture the actual mask used for training, along with layer paths,
+The [version 2 evaluator](scripts/evaluate.py) saves individual connections
+separately from the summary when capture is enabled. Record layer paths,
 seed, step or round, and rewind point. Use a small hand-checked example to verify
 connectivity and reconcile totals with [the mask utilities](src/lth_jax/pruning/masks.py).
 Deliver a documented way to inspect another run without modifying training code
